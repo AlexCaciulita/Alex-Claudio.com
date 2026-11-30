@@ -8,32 +8,38 @@ const page = read('guide/index.html');
 const script = read('guide/guide.js');
 const prices = JSON.parse(page.match(/<script type="application\/json" id="guide-prices">([\s\S]*?)<\/script>/)[1]);
 const money = (n) => '$' + n.toLocaleString('en-US');
-const hoursPrice = (h) => prices.base + (h - prices.baseHours) * prices.perHour;
-const packagePrice = ({ hours, session, album }) => hoursPrice(hours) + (session ? prices.session : 0) + (album ? prices.albums[album] : 0);
+// Six hours has no price on the page: it is priced in the proposal.
+const hoursPrice = (h) => (h < prices.pricedFromHours ? null : prices.pricedFrom + (h - prices.pricedFromHours) * prices.perHour);
+const packagePrice = ({ hours, session, album }) => (hoursPrice(hours) === null ? null
+  : hoursPrice(hours) + (session ? prices.session : 0) + (album ? prices.albums[album] : 0));
+const label = (n) => (n === null ? 'Priced in your proposal' : money(n));
 
 test('the pricing guide adds up: collections, hours and add-ons agree with the price list', () => {
-  assert.equal(packagePrice(prices.collections.essential), 4000);
+  assert.equal(packagePrice(prices.collections.essential), null);
+  assert.equal(prices.pricedFromHours, 7);
+  assert.equal(hoursPrice(7), 4500);
+  assert.doesNotMatch(page, /4,000|4000/, 'the six-hour price never appears on the page');
   assert.equal(packagePrice(prices.collections.signature), 5700);
   assert.equal(packagePrice(prices.collections.heirloom), 7500);
 
   for (const [key, collection] of Object.entries(prices.collections)) {
-    const card = page.match(new RegExp(`<h3>${collection.name}</h3>\\s*<p class="col-price">([^<]+)</p>\\s*<p class="col-hours mono">(\\d+) hours`));
+    const card = page.match(new RegExp(`<h3>${collection.name}</h3>\\s*<p class="col-price[^"]*">([^<]+)</p>\\s*<p class="col-hours mono">(\\d+) hours`));
     assert.ok(card, key);
-    assert.equal(card[1], money(packagePrice(collection)), key);
+    assert.equal(card[1], label(packagePrice(collection)), key);
     assert.equal(Number(card[2]), collection.hours, key);
     assert.match(page, new RegExp(`data-start="${key}"`), key);
   }
 
   const hourLabels = [...page.matchAll(/<input type="radio" name="hours" value="(\d+)"[^>]*><span class="hour-n">\d+<\/span><span class="hour-p">([^<]+)<\/span>/g)];
   assert.deepEqual(hourLabels.map((m) => Number(m[1])), [6, 7, 8, 9, 10, 11, 12]);
-  for (const [, hours, label] of hourLabels) assert.equal(label, money(hoursPrice(Number(hours))), `${hours} hours`);
+  for (const [, hours, text] of hourLabels) assert.equal(text, hoursPrice(Number(hours)) === null ? 'Ask' : money(hoursPrice(Number(hours))), `${hours} hours`);
   assert.equal(prices.maxHours, 12);
 
   assert.match(page, new RegExp(`60 minutes &middot; \\${money(prices.session)}`));
   for (const [size, price] of Object.entries(prices.albums)) {
     assert.match(page, new RegExp(`value="${size}">[\\s\\S]*?<span class="opt-meta">\\${money(price)}</span>`), `${size} in album`);
   }
-  assert.match(page, /\$4,000 for six hours, then \$500 for each extra hour, up to twelve hours in all\./);
+  assert.match(page, /Six hours is priced in your proposal\. Seven hours is \$4,500, then \$500 for each extra hour, up to twelve hours in all\./);
 
   // From eight hours a second photographer can be added for $1,000. The collections are priced without one.
   assert.equal(prices.secondFromHours, 8);

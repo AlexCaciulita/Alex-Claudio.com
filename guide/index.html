@@ -25,17 +25,18 @@
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
 <link rel="preload" as="font" type="font/woff2" href="/assets/fonts/fraunces-normal-200-700-latin.woff2" crossorigin>
 <link rel="stylesheet" href="/assets/fonts/the-day.css">
-<link rel="stylesheet" href="/guide/guide.css?v=5">
+<link rel="stylesheet" href="/guide/guide.css?v=6">
 <link rel="preload" as="image" href="/assets/responsive/guide-hero-road-1600.webp" imagesrcset="/assets/responsive/guide-hero-road-800.webp 800w, /assets/responsive/guide-hero-road-1200.webp 1200w, /assets/responsive/guide-hero-road-1600.webp 1600w, /assets/responsive/guide-hero-road-2000.webp 2000w" imagesizes="100vw">
 <script src="/assets/visits.js?v=2" defer></script>
 <script src="/guide/ink.js?v=1" defer></script>
-<script src="/guide/guide.js?v=5" defer></script>
-<!-- Every price on this page comes from here. The collection cards and hour labels below repeat them as text;
+<script src="/guide/guide.js?v=6" defer></script>
+<!-- Every price on this page comes from here. Six hours has no price on the page: it is priced in the proposal. The collection cards and hour labels below repeat them as text;
      tests/guide.test.mjs checks that the two agree. -->
 <script type="application/json" id="guide-prices">
 {
   "baseHours": 6,
-  "base": 4000,
+  "pricedFromHours": 7,
+  "pricedFrom": 4500,
   "perHour": 500,
   "maxHours": 12,
   "secondFromHours": 8,
@@ -124,7 +125,7 @@
       <article class="col-card" data-rise>
         <p class="col-no mono">01</p>
         <h3>Essential</h3>
-        <p class="col-price">$4,000</p>
+        <p class="col-price col-price-word">Priced in your proposal</p>
         <p class="col-hours mono">6 hours</p>
         <p class="col-what">For a smaller wedding, or a day where everything happens close together.</p>
         <ul class="col-list">
@@ -180,9 +181,9 @@
       <form class="controls" id="builder" action="#send">
         <fieldset class="step">
           <legend class="step-head"><span class="step-no">01</span> Hours of coverage</legend>
-          <p class="step-help">$4,000 for six hours, then $500 for each extra hour, up to twelve hours in all. From eight hours you can add a second photographer for $1,000.</p>
+          <p class="step-help">Six hours is priced in your proposal. Seven hours is $4,500, then $500 for each extra hour, up to twelve hours in all. From eight hours you can add a second photographer for $1,000.</p>
           <div class="hour-row">
-            <label class="hour"><input type="radio" name="hours" value="6"><span class="hour-n">6</span><span class="hour-p">$4,000</span></label>
+            <label class="hour"><input type="radio" name="hours" value="6"><span class="hour-n">6</span><span class="hour-p">Ask</span></label>
             <label class="hour"><input type="radio" name="hours" value="7"><span class="hour-n">7</span><span class="hour-p">$4,500</span></label>
             <label class="hour"><input type="radio" name="hours" value="8" checked><span class="hour-n">8</span><span class="hour-p">$5,000</span></label>
             <label class="hour"><input type="radio" name="hours" value="9"><span class="hour-n">9</span><span class="hour-p">$5,500</span></label>
@@ -267,7 +268,7 @@
       <aside class="sheet" id="sheet" aria-labelledby="sheetTitle">
         <p class="sheet-kicker mono" id="sheetTitle">Your package</p>
         <ul class="sheet-lines" id="sheetLines">
-          <li class="line"><span class="l-name">Wedding day, 8 hours<small>$4,000 for six hours, then $500 an hour</small></span><span class="lead"></span><span class="l-price">$5,000</span></li>
+          <li class="line"><span class="l-name">Wedding day, 8 hours<small>$4,500 for seven hours, then $500 an hour</small></span><span class="lead"></span><span class="l-price">$5,000</span></li>
         </ul>
         <ul class="sheet-always mono" aria-label="Always included">
           <li>Consultation and timeline planning</li>

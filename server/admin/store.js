@@ -455,15 +455,16 @@ function createStore(env = process.env, sqlite) {
       let fields;
       try { fields = JSON.parse(row.fields || '{}'); } catch (error) { fields = {}; }
       fields.package = priced.summary;
-      const cents = Math.round(priced.total * 100);
-      const setPrice = row.price_cents === null || row.price_cents === row.total_cents;
+      const cents = priced.total === null ? null : Math.round(priced.total * 100);
+      // A six-hour package has no total, so it never sets the agreed price.
+      const setPrice = cents !== null && (row.price_cents === null || row.price_cents === row.total_cents);
       target.exec('BEGIN');
       try {
         target.prepare(`UPDATE inquiries SET hours = ?, fields = ?${setPrice ? ', price_cents = ?' : ''}, updated_at = ${NOW} WHERE id = ?`)
           .run(priced.hoursText, JSON.stringify(fields), ...(setPrice ? [cents] : []), row.id);
         target.prepare(`UPDATE guide_links SET sent_at = ${NOW}, total_cents = ? WHERE code = ?`).run(cents, String(code));
         target.prepare('INSERT INTO notes (inquiry_id, body) VALUES (?, ?)').run(row.id, `Sent a package from the pricing guide.\n${priced.summary}`);
-        logActivity(target, { inquiryId: row.id, actor: 'website', kind: 'guide', summary: `${row.names || 'The couple'} sent a ${fmtDollars(cents)} package from the pricing guide` });
+        logActivity(target, { inquiryId: row.id, actor: 'website', kind: 'guide', summary: `${row.names || 'The couple'} sent a ${cents === null ? 'six-hour' : fmtDollars(cents)} package from the pricing guide` });
         target.exec('COMMIT');
       } catch (error) {
         target.exec('ROLLBACK');

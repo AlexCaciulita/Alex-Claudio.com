@@ -385,3 +385,6 @@ p { margin: 0; }
   .sheet { position: static; box-shadow: none; }
   .builder { grid-template-columns: 1fr; }
 }
+
+/* Six hours is priced in the proposal, so the card and the total show words instead of a number. */
+.col-price.col-price-word, .total.is-word { font-size: clamp(30px, 2.6vw, 42px); line-height: 1.05; letter-spacing: -.02em; }

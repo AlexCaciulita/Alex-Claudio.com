@@ -40,7 +40,8 @@ async function signIn(origin) {
 
 test('the server prices every package the way the guide page does', () => {
   // The page's own formula: hours, then the second photographer, engagement session and album.
-  const pageTotal = ({ hours, session, album, second }) => P.base + (hours - P.baseHours) * P.perHour
+    // Six hours has no price, so a six-hour package has no total.
+  const pageTotal = ({ hours, session, album, second }) => hours < P.pricedFromHours ? null : P.pricedFrom + (hours - P.pricedFromHours) * P.perHour
     + (hours >= P.secondFromHours && second ? P.secondPhotographer : 0)
     + (session ? P.session : 0) + (album ? P.albums[album] : 0);
   for (let hours = P.baseHours; hours <= P.maxHours; hours += 1) {
@@ -72,15 +73,16 @@ test('the server prices every package the way the guide page does', () => {
 test('more coverage or another extra always costs more, whatever the starting package', () => {
   // Every package the guide can build, then every pair where one gives at least as much as the other.
   const rank = { '': 0, ...Object.fromEntries(Object.keys(P.albums).map((size, index) => [size, index + 1])) };
+  // Six hours has no price on the page, so only packages from seven hours are compared.
   const all = [];
-  for (let hours = P.baseHours; hours <= P.maxHours; hours += 1) {
+  for (let hours = P.pricedFromHours; hours <= P.maxHours; hours += 1) {
     for (const second of hours >= P.secondFromHours ? [false, true] : [false]) {
       for (const session of [false, true]) {
         for (const album of Object.keys(rank)) all.push({ hours, second, session, album, total: pricePackage(readChoice({ hours, second, session, album }).choice).total });
       }
     }
   }
-  assert.equal(all.length, 72);
+  assert.equal(all.length, 66);
   const overlaps = [];
   for (const a of all) {
     for (const b of all) {
