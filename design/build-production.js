@@ -59,7 +59,7 @@ const PAGES = [
       image: ORIGIN + '/Portofolio/hero_upscaled.jpg',
       email: 'contact@alex-claudio.com',
       sameAs: ['https://www.instagram.com/alexclaudiophotography/'],
-      description: 'Wedding photography in Seattle, the Pacific Northwest and Europe. Weddings start at $4,000.',
+      description: 'Wedding photography in Seattle, the Pacific Northwest and Europe.',
       priceRange: '$$$',
       address: { '@type': 'PostalAddress', addressLocality: 'Seattle', addressRegion: 'WA', addressCountry: 'US' },
       areaServed: ['Seattle', 'Bellevue', 'Kirkland', 'Redmond', 'Tacoma', 'Puget Sound'],
