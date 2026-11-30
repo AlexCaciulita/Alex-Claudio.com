@@ -25,11 +25,11 @@
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
 <link rel="preload" as="font" type="font/woff2" href="/assets/fonts/fraunces-normal-200-700-latin.woff2" crossorigin>
 <link rel="stylesheet" href="/assets/fonts/the-day.css">
-<link rel="stylesheet" href="/guide/guide.css?v=6">
+<link rel="stylesheet" href="/guide/guide.css?v=8">
 <link rel="preload" as="image" href="/assets/responsive/guide-hero-road-1600.webp" imagesrcset="/assets/responsive/guide-hero-road-800.webp 800w, /assets/responsive/guide-hero-road-1200.webp 1200w, /assets/responsive/guide-hero-road-1600.webp 1600w, /assets/responsive/guide-hero-road-2000.webp 2000w" imagesizes="100vw">
 <script src="/assets/visits.js?v=2" defer></script>
 <script src="/guide/ink.js?v=1" defer></script>
-<script src="/guide/guide.js?v=6" defer></script>
+<script src="/guide/guide.js?v=8" defer></script>
 <!-- Every price on this page comes from here. Six hours has no price on the page: it is priced in the proposal. The collection cards and hour labels below repeat them as text;
      tests/guide.test.mjs checks that the two agree. -->
 <script type="application/json" id="guide-prices">
@@ -358,7 +358,7 @@
         <p>Hello, Alex.</p>
         <p class="guest">We&rsquo;re <label class="sr" for="fNames">Your names</label><input id="fNames" name="names" required placeholder="your names" autocomplete="name">, and we&rsquo;re getting married on <label class="sr" for="fDate">Wedding date</label><input id="fDate" name="event_date" required placeholder="the date"> in <label class="sr" for="fPlace">Place</label><input id="fPlace" name="location" placeholder="the place">.</p>
         <p class="personal" hidden>We&rsquo;re <span id="personalNames"></span>.</p>
-        <p>We&rsquo;d like <span class="pkg-words" id="pkgWords">eight hours of coverage</span>, which comes to <span class="pkg-total" id="pkgTotal">$5,000</span>. <a class="change mono" href="#build">Change it</a></p>
+        <p>We&rsquo;d like <span class="pkg-words" id="pkgWords">eight hours of coverage</span><span id="pkgCost">, which comes to <span class="pkg-total" id="pkgTotal">$5,000</span></span>. <a class="change mono" href="#build">Change it</a></p>
         <p class="guest">You can write back to us at <label class="sr" for="fEmail">Email</label><input id="fEmail" type="email" name="email" required placeholder="your email" autocomplete="email">.</p>
       </div>
       <div class="sign">

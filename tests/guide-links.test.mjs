@@ -146,7 +146,21 @@ test('a couple’s guide link sends their package to the inquiry they already se
       assert.match(found.inquiry.fields.package, /Second photographer: \$1,000/);
       assert.equal(found.notes.length, 2);
 
+      // Six hours has no price: the agreed price that followed the last package is cleared, and the next fills it.
+      const six = await send({ hours: 6 });
+      assert.equal(six.status, 200);
+      assert.deepEqual(await six.json(), { ok: true, total: null, collection: 'Essential' });
+      found = await store.getInquiry(id);
+      assert.equal(found.inquiry.price, null);
+      assert.equal(found.inquiry.hours, 'six hours');
+      assert.match(found.inquiry.fields.package, /^Wedding day, 6 hours: in the proposal\nEstimated total: in the proposal \(the Essential collection\)$/);
+      assert.doesNotMatch(found.inquiry.fields.package, /4,000|\$0/);
+      assert.equal((await send({ hours: 10, session: true, album: '12', second: true })).status, 200);
+      assert.equal((await store.getInquiry(id)).inquiry.price, 8500, 'the next priced package sets the price again');
+
       await store.updateInquiry(id, { price: 6000 });
+      assert.equal((await send({ hours: 6 })).status, 200);
+      assert.equal((await store.getInquiry(id)).inquiry.price, 6000, 'a six-hour package leaves a price set by hand');
       assert.equal((await send({ hours: 8 })).status, 200);
       found = await store.getInquiry(id);
       assert.equal(found.inquiry.price, 6000, 'a price set by hand stays');

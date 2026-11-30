@@ -34,6 +34,8 @@ test('only the guide’s own kinds of click are accepted, with their allowed cho
   assert.deepEqual(ok({ event: 'hours', value: 10 }), { page, event: 'hours', detail: '', value: 10 });
   assert.deepEqual(ok({ event: 'album', detail: 'none' }), { page, event: 'album', detail: 'none', value: null });
   assert.deepEqual(ok({ event: 'sent', detail: 'personal', value: 5700 }), { page, event: 'sent', detail: 'personal', value: 5700 });
+  // A six-hour package has no total; it is kept without a value so the average skips it.
+  assert.deepEqual(ok({ event: 'sent', detail: 'letter', value: null }), { page, event: 'sent', detail: 'letter', value: null });
   assert.deepEqual(ok({ event: 'package', detail: 'Custom', value: 9 }), { page, event: 'package', detail: 'Custom', value: 9 });
   for (const bad of [
     { event: 'start', detail: 'Platinum' }, { event: 'hours', value: 13 }, { event: 'hours', value: 7.5 }, { event: 'hours' },

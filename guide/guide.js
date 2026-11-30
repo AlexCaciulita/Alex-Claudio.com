@@ -328,6 +328,7 @@
       totalEl.textContent = totalLabel(n);
       barTotal.textContent = totalLabel(n);
       totalEl.classList.toggle('is-word', n === null);
+      barTotal.classList.toggle('is-word', n === null);
     };
     const from = shownTotal;
     if (reduce || from === to || from === null || to === null) { shownTotal = to; paint(to); return; }
@@ -354,7 +355,9 @@
 
   function renderLetter() {
     $('#pkgWords').textContent = words();
-    $('#pkgTotal').textContent = total() === null ? 'the price in your proposal' : money(total());
+    // Six hours has no total, so the letter leaves out what it comes to.
+    $('#pkgCost').hidden = total() === null;
+    if (total() !== null) $('#pkgTotal').textContent = money(total());
   }
 
   function update(user) {
@@ -531,7 +534,7 @@
     err.textContent = '';
     form.classList.add('sent');
     $('#sentBefore').hidden = true;
-    track('sent', personal ? 'personal' : 'letter', total() || 0);
+    track('sent', personal ? 'personal' : 'letter', total());
     track('package', matching() || 'Custom', state.hours);
     const box = $('#thanks');
     box.textContent = '';

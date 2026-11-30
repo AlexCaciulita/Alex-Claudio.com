@@ -159,7 +159,8 @@ function guideEventRules() {
       session: { details: ['on', 'off'] },
       album: { details: ['none', ...Object.keys(P.albums)] },
       second: { details: ['on', 'off'] },
-      sent: { details: ['personal', 'letter'], value: [0, 100000] },
+      // A six-hour package has no total, so its value is null and the average skips it.
+      sent: { details: ['personal', 'letter'], value: [0, 100000], optional: true },
       package: { details: [...collections, 'Custom'], value: hours }
     };
   }
@@ -176,7 +177,9 @@ function readGuideEvent(body) {
   const detail = body.detail === undefined || body.detail === null ? '' : String(body.detail);
   if (rule.details ? !rule.details.includes(detail) : detail !== '') return null;
   let value = null;
-  if (rule.value) {
+  if (rule.value && rule.optional && (body.value === undefined || body.value === null)) {
+    value = null;
+  } else if (rule.value) {
     value = Number(body.value);
     if (!Number.isInteger(value) || value < rule.value[0] || value > rule.value[1]) return null;
   } else if (body.value !== undefined && body.value !== null) {
