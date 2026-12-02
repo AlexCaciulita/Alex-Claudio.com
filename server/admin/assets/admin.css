@@ -841,3 +841,13 @@ label { gap: 4px; font-size: 10.5px; }
 .reminder.is-upcoming .reminder-actions { margin-top: 2px; }
 .reminder-preview { margin-top: 6px; padding: 8px 10px; border-radius: 6px; background: rgba(23, 20, 18, .04); }
 .reminder-subject { font-weight: 600; margin: 2px 0 6px !important; }
+
+/* Pricing links: the form's prices, and the panel on a couple's page */
+.guide-prices { margin: 4px 0 0; padding: 12px 0 0; border: 0; border-top: 1px solid var(--rule); min-width: 0; }
+.guide-prices legend { padding: 0 0 4px; font: 10.5px var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--ink3); }
+.guide-prices > p { margin: 0 0 10px; }
+.guide-held-help { margin: 8px 0 0; }
+.guide-terms { margin: 4px 0 0; color: var(--ink2); }
+.guide-note { margin: 6px 0 0; padding-left: 10px; border-left: 2px solid var(--rule); color: var(--ink2); }
+.guide-terms ~ .actions { margin-top: 10px; }
+.today-link { margin-top: 8px; }

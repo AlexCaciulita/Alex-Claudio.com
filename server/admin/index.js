@@ -11,6 +11,7 @@ const { getGallery: loadGallery } = require('../gallery');
 const { calendarFeed } = require('./ical');
 const { isValidIsoDate, parseWeddingDate } = require('./dates');
 const { KINDS: REMINDER_KINDS, compose: composeReminder, createMailer } = require('./reminders');
+const { priceList, readPrices, usualPrices } = require('../guide');
 
 const ASSETS = path.join(__dirname, 'assets');
 const SESSION_IDLE_MS = 8 * 60 * 60 * 1000;
@@ -46,6 +47,28 @@ const sha256 = (value) => crypto.createHash('sha256').update(String(value), 'utf
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const escapeHtml = (value) => String(value).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const has = (object, key) => Object.prototype.hasOwnProperty.call(object, key);
+const PLAIN_EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+// What the studio's pricing-link form sends: the couple, their prices, a note for their guide, the collection it
+// opens on, and the last day the prices are held (or none).
+function readGuideLinkBody(body) {
+  const b = body && typeof body === 'object' && !Array.isArray(body) ? body : {};
+  const given = b.couple && typeof b.couple === 'object' && !Array.isArray(b.couple) ? b.couple : {};
+  const couple = {};
+  for (const key of ['names', 'email', 'wedding_date', 'location']) if (has(given, key)) couple[key] = given[key];
+  const { fields, error: coupleError } = cleanFields(couple);
+  if (coupleError) return { error: coupleError };
+  if (fields.email && !PLAIN_EMAIL.test(fields.email)) return { error: 'That email doesn\u2019t look right.' };
+  const { prices, error } = readPrices(b.prices);
+  if (error) return { error };
+  if (b.note !== undefined && typeof b.note !== 'string') return { error: 'The note must be text.' };
+  const note = (b.note || '').trim().slice(0, 800);
+  const start = b.start === undefined || b.start === null ? '' : String(b.start);
+  if (start && !has(priceList().collections, start)) return { error: 'Choose one of the collections, or none.' };
+  const heldUntil = b.held_until === undefined || b.held_until === null || b.held_until === '' ? null : b.held_until;
+  if (heldUntil !== null && !isValidIsoDate(heldUntil)) return { error: 'Use a real date for how long the prices are held, or clear it.' };
+  return { couple: fields, link: { prices, note, start, held_until: heldUntil } };
+}
 
 function readCookies(header) {
   const cookies = Object.create(null);
@@ -467,6 +490,39 @@ function createAdminRouter({ store = null, env = process.env, assistant = null, 
     const link = await store.guideLink(id);
     if (!link) return res.status(404).json({ error: 'Not found.' });
     res.json({ code: link.code, path: `/guide/?for=${link.code}`, sent_at: link.sent_at });
+  });
+
+  // The couple's pricing link with everything set for it, and the usual prices to start the form from.
+  api.get('/inquiries/:id/guide-link', async (req, res) => {
+    const id = idParam(req, res);
+    if (!id) return;
+    res.json({ link: await store.guideLinkDetails(id), usual: usualPrices() });
+  });
+
+  // Sets up (or changes) the couple's pricing link. Their names, email, date and place are saved on the inquiry.
+  api.put('/inquiries/:id/guide-link', async (req, res) => {
+    const id = idParam(req, res);
+    if (!id) return;
+    const { couple, link, error } = readGuideLinkBody(req.body);
+    if (error) return res.status(400).json({ error });
+    if (has(couple, 'names') && has(couple, 'email') && !couple.names && !couple.email) return res.status(400).json({ error: 'Add at least the couple\u2019s names or an email.' });
+    if (Object.keys(couple).length && !(await store.updateInquiry(id, couple, 'you'))) return res.status(404).json({ error: 'Not found.' });
+    const saved = await store.saveGuideLink(id, link);
+    if (!saved) return res.status(404).json({ error: 'Not found.' });
+    res.json({ link: saved });
+  });
+
+  // The usual prices, for a new couple's pricing-link form.
+  api.get('/guide-prices', (req, res) => res.json({ usual: usualPrices() }));
+
+  // A pricing link for a couple who isn't in the dashboard yet: they're added, then their link is made.
+  api.post('/guide-links', async (req, res) => {
+    const { couple, link, error } = readGuideLinkBody(req.body);
+    if (error) return res.status(400).json({ error });
+    if (!couple.names && !couple.email) return res.status(400).json({ error: 'Add at least the couple\u2019s names or an email.' });
+    const inquiry = await store.createInquiry({ ...couple, source: 'Pricing link' });
+    const saved = await store.saveGuideLink(inquiry.id, link);
+    res.status(201).json({ inquiry_id: inquiry.id, link: saved });
   });
 
   api.delete('/notes/:id', async (req, res) => {

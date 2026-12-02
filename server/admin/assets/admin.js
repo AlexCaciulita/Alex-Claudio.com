@@ -221,7 +221,9 @@
     root.append(
       h('div', { class: 'view-head' },
         h('div', {}, h('p', { class: 'eyebrow' }, 'Letters from couples'), h('h1', {}, 'Inquiries')),
-        h('button', { class: 'primary', type: 'button', onclick: () => openEditor(null) }, '+ Add an inquiry')),
+        h('div', { class: 'actions' },
+          h('button', { type: 'button', onclick: () => openGuideEditor() }, '+ New pricing link'),
+          h('button', { class: 'primary', type: 'button', onclick: () => openEditor(null) }, '+ Add an inquiry'))),
       banner, cards,
       h('div', { class: 'toolbar' }, search, h('div', { class: 'chips', role: 'group', 'aria-label': 'Show' }, chipButtons)),
       listWrap);
@@ -737,9 +739,10 @@
 
   function renderToday(root, live) {
     const now = new Date();
+    const newLink = () => h('button', { class: 'today-link', type: 'button', onclick: () => openGuideEditor() }, '+ New pricing link');
     const head = h('div', { class: 'today-head' },
       h('p', { class: 'eyebrow' }, now.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })),
-      h('h1', {}, 'Today'));
+      h('h1', {}, 'Today'), newLink());
     const strip = h('div', { class: 'strip-wrap' });
     const needs = h('div', {}, h('p', { class: 'muted' }, 'Loading\u2026'));
     const tasks = h('div');
@@ -771,10 +774,11 @@
       }
       if (!live()) return;
       const next = data.upcoming[0];
-      clear(head).append(
+      append(clear(head), [
         h('p', { class: 'eyebrow' }, now.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })),
         h('h1', {}, next ? ['Next up: ', coupleLink(next.id, next.names)] : 'Nothing booked ahead yet'),
-        next ? h('p', { class: 'next-line' }, [countdown(next.days), fmtDay(next.wedding_date, true), next.location].filter(Boolean).join(' \u00b7 ')) : null);
+        next ? h('p', { class: 'next-line' }, [countdown(next.days), fmtDay(next.wedding_date, true), next.location].filter(Boolean).join(' \u00b7 ')) : null,
+        newLink()]);
       drawStrip(data.upcoming);
       drawNeeds(data.needs);
       drawTasks(tasks, data.tasks, load, true);
@@ -996,7 +1000,9 @@
     root.append(
       h('div', { class: 'view-head' },
         h('div', {}, h('p', { class: 'eyebrow' }, 'Every couple, by stage'), h('h1', {}, 'Board')),
-        h('button', { class: 'primary', type: 'button', onclick: () => openEditor(null) }, '+ Add an inquiry')),
+        h('div', { class: 'actions' },
+          h('button', { type: 'button', onclick: () => openGuideEditor() }, '+ New pricing link'),
+          h('button', { class: 'primary', type: 'button', onclick: () => openEditor(null) }, '+ Add an inquiry'))),
       h('div', { class: 'toolbar' }, search, h('p', { class: 'muted small board-hint' }, 'Open a card for the couple\u2019s page. Use \u22ef on a card, or drag it, to change its stage.')),
       board);
 
@@ -1381,10 +1387,11 @@
     const payments = h('section', { class: 'panel', 'aria-labelledby': 'pay-title' });
     const gallery = h('section', { class: 'panel', 'aria-labelledby': 'gal-title' });
     const portalSlot = h('div');
+    const guideSlot = h('div');
     root.append(
       h('a', { class: 'back-link', href: '#board' }, '\u2190 Board'),
       hero,
-      h('div', { class: 'couple-grid' }, timeline, h('div', {}, portalSlot, contractsPanel(id), payments, gallery)));
+      h('div', { class: 'couple-grid' }, timeline, h('div', {}, guideSlot, portalSlot, contractsPanel(id), payments, gallery)));
 
     let inq = null;
     let project = null;
@@ -1397,6 +1404,7 @@
         project = proj;
         document.title = `${coupleName(inq)} \u00b7 Studio \u00b7 Alex Claudio`;
         clear(portalSlot).append(portalPanel(inq.id, inq, reloadProject));
+        clear(guideSlot).append(pricingLinkPanel(inq, afterGuide));
         drawHero();
         drawTimeline();
         drawPayments();
@@ -1405,6 +1413,11 @@
         if (live()) append(clear(hero), [problem(error, 'Couples appear here once the website has a volume to save to.')]);
       }
     }
+    // A saved pricing link can change their names, date or place, so the page is drawn again with it.
+    const afterGuide = async () => {
+      await reloadProject();
+      if (live()) clear(guideSlot).append(pricingLinkPanel(inq, afterGuide));
+    };
     const reloadProject = async () => {
       try {
         const [one, proj] = await Promise.all([api(`/inquiries/${encodeURIComponent(id)}`), api(`/inquiries/${encodeURIComponent(id)}/project`)]);
@@ -1941,6 +1954,159 @@
         answers]);
     })();
     return wrap;
+  }
+
+  /* ---------- Pricing links ---------- */
+
+  // Six hours is blank (null) unless a couple gets a six-hour price of their own; the guide then says "In your proposal".
+  const GUIDE_PRICES = [['sixHours', 'Six hours'], ['sevenHours', 'Seven hours'], ['perHour', 'Each extra hour'], ['secondPhotographer', 'Second photographer'], ['session', 'Engagement session'], ['album10', '10 × 10 album'], ['album12', '12 × 12 album']];
+  const GUIDE_STARTS = [['', 'Nothing chosen yet'], ['essential', 'Essential: 6 hours'], ['signature', 'Signature: 8 hours, 10 × 10 album'], ['heirloom', 'Heirloom: 10 hours, session, 12 × 12 album']];
+  const guideUrl = (code, preview) => `${location.origin}/guide/?for=${code}${preview ? '&preview=1' : ''}`;
+  const plusDays = (days) => { const d = new Date(); d.setDate(d.getDate() + days); return isoOf(d); };
+  const fmtLongDay = (iso) => localDate(iso).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
+  // "Sam Smith & Riley Jones" -> ["Sam", "Riley"].
+  const firstNames = (names) => String(names || '').split(/\s*&\s*|\s+and\s+/i).map((part) => part.trim().split(/\s+/)[0]).filter(Boolean);
+  // How a couple's prices differ from the usual ones, in one line.
+  const priceWord = (n) => (n === null ? 'in the proposal' : n ? fmtMoney(n) : 'included');
+  const priceChanges = (prices, usual) => {
+    const changed = prices ? GUIDE_PRICES.filter(([key]) => prices[key] !== usual[key])
+      .map(([key, label]) => `${label} ${priceWord(prices[key])} (usually ${priceWord(usual[key])})`) : [];
+    return changed.length ? changed.join(' · ') : 'Your usual prices';
+  };
+  // The email that goes with the link, opened in your own mail app to read over before it's sent.
+  const guideMail = (inq, link) => {
+    const first = firstNames(inq.names);
+    const hello = first.length > 1 ? `Hi ${first.slice(0, -1).join(', ')} and ${first[first.length - 1]},` : first.length ? `Hi ${first[0]},` : 'Hi,';
+    const held = link.held_until && link.held_until >= isoOf(new Date()) ? ` I’m holding these prices for you until ${fmtLongDay(link.held_until)}.` : '';
+    const body = [hello, '', `Here’s my pricing guide, ${inq.wedding_date || inq.event_date ? 'with your date on it' : 'made for the two of you'}:`, guideUrl(link.code), '',
+      `You can put a package together there and send it to me from the page.${held}`, '', 'Alex'].join('\n');
+    return `mailto:${inq.email}?subject=${encodeURIComponent('My prices for your wedding')}&body=${encodeURIComponent(body)}`;
+  };
+
+  // The "Pricing guide" panel on a couple's page: their own link, whether they opened it, and what's set for it.
+  function pricingLinkPanel(inq, onSaved) {
+    const wrap = h('section', { class: 'panel', 'aria-labelledby': 'gl-title' }, h('h2', { id: 'gl-title' }, 'Pricing guide'));
+    (async () => {
+      let data;
+      try { data = await api(`/inquiries/${inq.id}/guide-link`); } catch (error) { wrap.append(h('p', { class: 'error-text' }, error.message)); return; }
+      const { link, usual } = data;
+      const edit = () => openGuideEditor({ inq, link, usual, onSaved });
+      if (!link) {
+        append(wrap, [
+          h('p', { class: 'muted small' }, 'Their own copy of the guide, with their names, date and prices on it.'),
+          h('button', { type: 'button', class: 'primary', onclick: edit }, 'Make their pricing link')]);
+        return;
+      }
+      const url = guideUrl(link.code);
+      const held = !link.held_until ? 'Prices held with no end date'
+        : link.held_until < isoOf(new Date()) ? `Held prices ended ${fmtDay(link.held_until)}` : `Prices held until ${fmtDay(link.held_until)}`;
+      const seen = [link.opened_at ? `Opened ${fmtReceived(link.opened_at)}` : 'Not opened yet', link.sent_at ? `Package sent ${fmtReceived(link.sent_at)}` : ''].filter(Boolean).join(' · ');
+      const mail = inq.email && LINKABLE_EMAIL.test(inq.email) ? guideMail(inq, link) : null;
+      append(wrap, [
+        h('p', { class: 'muted small' }, seen),
+        h('p', { class: 'small guide-terms' }, link.prices ? `${priceChanges(link.prices, usual)} · ${held}` : 'Your usual prices'),
+        link.note ? h('p', { class: 'small guide-note pre' }, link.note) : null,
+        h('div', { class: 'actions' },
+          h('button', {
+            type: 'button', class: 'primary',
+            onclick: async () => { try { await navigator.clipboard.writeText(url); say('Pricing link copied.'); } catch (error) { window.prompt('Copy their pricing link:', url); } }
+          }, 'Copy link'),
+          mail ? h('a', { class: 'button', href: mail }, 'Email it') : null,
+          h('a', { class: 'button quiet', href: guideUrl(link.code, true), target: '_blank', rel: 'noopener' }, 'See it'),
+          h('button', { type: 'button', class: 'quiet', onclick: edit }, 'Edit')),
+        mail ? null : h('p', { class: 'muted small' }, 'Add their email to send it from here.')]);
+    })();
+    return wrap;
+  }
+
+  // The form for a pricing link: the couple (saved on their inquiry), a note for their guide, their prices,
+  // the collection it opens on and how long the prices are held. With no couple, a new one is added.
+  async function openGuideEditor({ inq = null, link = null, usual = null, onSaved = null } = {}) {
+    if (!usual) {
+      try { ({ usual } = await api('/guide-prices')); } catch (error) { fail(error); return; }
+    }
+    const isNew = !inq;
+    const prices = { ...usual, ...((link && link.prices) || {}) };
+    const input = (name, label, attrs = {}, span = null) => h('label', { class: span, for: `g-${name}` }, label, h('input', { id: `g-${name}`, name, autocomplete: 'off', ...attrs }));
+    const priceText = (n) => (n === null || n === undefined ? '' : String(n));
+    const priceInputs = GUIDE_PRICES.map(([key, label]) => input(key, label, {
+      type: 'number', min: 0, max: 100000, step: 1, inputmode: 'numeric', value: priceText(prices[key]), ...(key === 'sixHours' ? { placeholder: 'In your proposal' } : {})
+    }));
+    const start = h('select', { id: 'g-start', name: 'start' }, GUIDE_STARTS.map(([value, label]) => h('option', { value }, label)));
+    start.value = link ? link.start : '';
+    const note = h('textarea', { id: 'g-note', name: 'note', rows: 3, maxlength: 800, placeholder: 'Optional. It shows near the top of their guide.', value: link ? link.note : '' });
+    const error = h('p', { class: 'error-text', role: 'alert' });
+    const submit = h('button', { class: 'primary', type: 'submit' }, link ? 'Save' : 'Make the link');
+    const usualButton = h('button', {
+      type: 'button', class: 'link',
+      onclick: () => { GUIDE_PRICES.forEach(([key], index) => { priceInputs[index].querySelector('input').value = priceText(usual[key]); }); }
+    }, 'Use my usual prices');
+
+    const form = h('form', { class: 'editor-form', novalidate: true },
+      h('div', { class: 'form-grid' },
+        input('names', 'Couple’s names', { value: inq ? inq.names : '', maxlength: 300, placeholder: 'e.g. Sam & Riley' }, 'span2'),
+        input('email', 'Email', { type: 'email', value: inq ? inq.email : '', maxlength: 300 }),
+        input('wedding_date', 'Wedding date', { type: 'date', min: '2000-01-01', max: '2100-12-31', value: (inq && inq.wedding_date) || '' }),
+        input('location', 'Place', { value: inq ? inq.location : '', maxlength: 300 }, 'span2'),
+        h('label', { class: 'wide', for: 'g-note' }, 'A note on their guide', note),
+        h('fieldset', { class: 'wide guide-prices' },
+          h('legend', {}, 'Their prices, in dollars'),
+          h('p', { class: 'muted small' }, 'Change any of them for this couple. 0 includes it at no charge. Leave six hours blank to price it in their proposal. ', usualButton),
+          h('div', { class: 'form-grid' }, priceInputs)),
+        h('label', { class: 'span2', for: 'g-start' }, 'The guide opens on', start),
+        input('held_until', 'Prices held until', { type: 'date', min: '2000-01-01', max: '2100-12-31', value: link ? link.held_until || '' : plusDays(30) })),
+      h('p', { class: 'muted small guide-held-help' }, 'Clear the date to hold their prices with no end date. After it, their guide shows your usual prices.'),
+      h('div', { class: 'form-actions' },
+        submit,
+        h('button', { type: 'button', onclick: () => editor.close() }, 'Cancel'),
+        error));
+
+    form.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      error.textContent = '';
+      const el = form.elements;
+      const couple = { names: el.names.value.trim(), email: el.email.value.trim(), location: el.location.value.trim() };
+      if (!couple.names && !couple.email) { error.textContent = 'Add at least the couple’s names or an email.'; el.names.focus(); return; }
+      for (const name of ['wedding_date', 'held_until']) {
+        if (!el[name].validity.valid) { error.textContent = 'Use a real date between 2000 and 2100, or clear it.'; el[name].focus(); return; }
+      }
+      couple.wedding_date = el.wedding_date.value || null;
+      const chosen = {};
+      for (const [key, label] of GUIDE_PRICES) {
+        const raw = el[key].value.trim();
+        if (!raw && key === 'sixHours') { chosen[key] = null; continue; }
+        if (!/^\d{1,6}$/.test(raw)) { error.textContent = `${label}: a whole-dollar amount, like 4500.`; el[key].focus(); return; }
+        chosen[key] = Number(raw);
+      }
+      const body = { couple, prices: chosen, note: note.value.trim(), start: start.value, held_until: el.held_until.value || null };
+      submit.disabled = true;
+      try {
+        if (isNew) {
+          const created = await api('/guide-links', { method: 'POST', body });
+          editor.close();
+          say('Pricing link made. Copy it or email it from their page.');
+          location.hash = `couple/${created.inquiry_id}`;
+        } else {
+          await api(`/inquiries/${inq.id}/guide-link`, { method: 'PUT', body });
+          editor.close();
+          say(link ? 'Pricing link saved.' : 'Pricing link made.');
+          if (onSaved) onSaved();
+        }
+      } catch (err) {
+        if (!err.silent) error.textContent = err.message;
+        submit.disabled = false;
+      }
+    });
+
+    clear(editor).append(
+      h('div', { class: 'sheet-head' },
+        h('div', {},
+          h('p', { class: 'eyebrow' }, 'Pricing link'),
+          h('h2', { id: 'editor-title' }, isNew ? 'A pricing link for a new couple' : coupleName(inq))),
+        h('button', { class: 'close', type: 'button', 'aria-label': 'Close', onclick: () => editor.close() }, '×')),
+      form);
+    if (!editor.open) editor.showModal();
+    form.elements.names.focus();
   }
 
   /* ---------- Analytics ---------- */

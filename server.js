@@ -245,9 +245,13 @@ function createApp(options = {}) {
     const code = guideCode(req, res);
     if (!code) return;
     try {
-      const couple = await store.guideCouple(code);
+      // Alex's own look at the link (from the studio, with ?preview=1) doesn't count as the couple opening it.
+      const couple = await store.guideCouple(code, { opened: req.query.preview !== '1' });
       if (!couple) return res.status(404).json({ error: 'This link isn’t valid.' });
-      res.json({ names: couple.names, sent: Boolean(couple.sent_at) });
+      res.json({
+        names: couple.names, sent: Boolean(couple.sent_at), date: couple.date, location: couple.location, note: couple.note,
+        start: couple.start, prices: couple.prices, heldUntil: couple.held_until, expired: couple.expired
+      });
     } catch (error) {
       console.error('Looking up a guide link failed:', safeMessage(error));
       res.status(503).json({ error: 'Please try again in a minute.' });
@@ -258,8 +262,11 @@ function createApp(options = {}) {
     if (!code) return;
     const { choice, error } = readChoice(req.body);
     if (error) return res.status(400).json({ error });
-    const priced = pricePackage(choice);
     try {
+      // Their own prices while they're held, otherwise the usual ones.
+      const couple = await store.guideCouple(code);
+      if (!couple) return res.status(404).json({ error: 'This link isn’t valid.' });
+      const priced = pricePackage(choice, couple.prices);
       const saved = await store.saveGuidePackage(code, priced);
       if (!saved) return res.status(404).json({ error: 'This link isn’t valid.' });
       sendPackageEmail(saved, priced).catch((failure) => console.error('Package email failed:', failure));
