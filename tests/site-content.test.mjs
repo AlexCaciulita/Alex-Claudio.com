@@ -35,7 +35,8 @@ test('marketing copy describes Alex as a solo photographer, not a team', () => {
 });
 
 test('pages agree on price, coverage, reply time and editing', () => {
-  assert.match(home, /Weddings start at\s*<\/p>\s*<p class="price-big">\$4,000<\/p>/);
+  assert.doesNotMatch(home, /\$4,000|start at/i);
+  assert.match(home, /<p class="mono">Every wedding includes<\/p>/);
   assert.match(home, /<li>The photographer you met, for every hour you book<\/li>/);
   assert.match(home, /<li>All photographs carefully edited, in high resolution<\/li>/);
   assert.match(home, /I answer every inquiry myself, within a few hours\./);

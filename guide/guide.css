@@ -352,6 +352,7 @@ p { margin: 0; }
   .bar.show { transform: none; }
   .bar .mono { color: rgba(239, 232, 220, .6); }
   .bar b { font-weight: 300; font-size: 24px; letter-spacing: -.02em; font-variant-numeric: lining-nums tabular-nums; }
+  .bar b.is-word { font-size: 17px; white-space: nowrap; }
   .bar a { margin-left: auto; padding: 10px 16px; border-radius: 999px; background: #efe8dc; color: var(--ink); font-family: var(--mono); font-size: 12px; text-decoration: none; }
 }
 
@@ -385,3 +386,7 @@ p { margin: 0; }
   .sheet { position: static; box-shadow: none; }
   .builder { grid-template-columns: 1fr; }
 }
+
+/* Six hours is priced in the proposal, so the card and the total show words instead of a number. */
+.col-price.col-price-word, .total.is-word { font-size: clamp(30px, 2.6vw, 42px); line-height: 1.05; letter-spacing: -.02em; }
+.col-price.col-price-word { min-height: calc(clamp(54px, 5vw, 84px) * .92); display: flex; align-items: flex-end; }

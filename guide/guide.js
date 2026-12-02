@@ -17,7 +17,10 @@
     12: { name: '12 × 12 in leather album', sub: '40 pages, designed by me', short: 'a 12 × 12 album' }
   };
   const money = (n) => '$' + n.toLocaleString('en-US');
-  const priceLabel = (n) => (n ? money(n) : 'Included');
+  // Six hours has no price on the page, so a package with six hours has no total either.
+  const PROPOSAL = 'In your proposal';
+  const priceLabel = (n) => (n === null ? PROPOSAL : n ? money(n) : 'Included');
+  const totalLabel = (n) => (n === null ? PROPOSAL : money(n));
   const listJoin = (a) => (a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1]);
 
   // Clicks in the guide, for the studio's Analytics page. Each one rides on the visit counter's page view
@@ -53,21 +56,22 @@
   if (q.has('a')) state.album = P.albums[q.get('a')] ? q.get('a') : '';
   if (q.has('p')) state.second = q.get('p') === '1';
 
-  const hoursPrice = (h) => P.base + (h - P.baseHours) * P.perHour;
+  const hoursPrice = (h) => (h < P.pricedFromHours ? null : P.pricedFrom + (h - P.pricedFromHours) * P.perHour);
   // From eight hours a second photographer can be added for P.secondPhotographer. The collections are priced
   // without one, so every extra hour or extra choice always costs more (tests/guide-links.test.mjs checks this).
   const canHaveSecond = () => state.hours >= P.secondFromHours;
   const hasSecond = () => canHaveSecond() && state.second;
 
   function items() {
-    const rate = money(P.base) + ' for ' + WORDS[P.baseHours] + ' hours, then ' + money(P.perHour) + ' an hour';
+    const rate = state.hours < P.pricedFromHours ? 'The shortest day I book'
+      : money(P.pricedFrom) + ' for ' + WORDS[P.pricedFromHours] + ' hours, then ' + money(P.perHour) + ' an hour';
     const list = [{ key: 'hours', name: 'Wedding day, ' + state.hours + ' hours', sub: rate, price: hoursPrice(state.hours) }];
     if (hasSecond()) list.push({ key: 'second', name: 'Second photographer', sub: 'With me for all ' + WORDS[state.hours] + ' hours', price: P.secondPhotographer });
     if (state.session) list.push({ key: 'session', name: 'Engagement session', sub: '60 minutes, before the wedding', price: P.session });
     if (state.album) list.push({ key: 'album', name: ALBUMS[state.album].name, sub: ALBUMS[state.album].sub, price: P.albums[state.album] });
     return list;
   }
-  const total = () => items().reduce((sum, it) => sum + it.price, 0);
+  const total = () => (items().some((it) => it.price === null) ? null : items().reduce((sum, it) => sum + it.price, 0));
 
   function matching() {
     const c = Object.values(P.collections).find((x) => x.hours === state.hours && x.session === state.session && x.album === state.album && hasSecond() === Boolean(x.second));
@@ -320,9 +324,14 @@
 
   function showTotal(to) {
     cancelAnimationFrame(tween);
-    const paint = (n) => { totalEl.textContent = money(n); barTotal.textContent = money(n); };
+    const paint = (n) => {
+      totalEl.textContent = totalLabel(n);
+      barTotal.textContent = totalLabel(n);
+      totalEl.classList.toggle('is-word', n === null);
+      barTotal.classList.toggle('is-word', n === null);
+    };
     const from = shownTotal;
-    if (reduce || from === to) { shownTotal = to; paint(to); return; }
+    if (reduce || from === to || from === null || to === null) { shownTotal = to; paint(to); return; }
     const t0 = performance.now();
     const frame = (now) => {
       const t = Math.min(1, (now - t0) / 650);
@@ -346,7 +355,9 @@
 
   function renderLetter() {
     $('#pkgWords').textContent = words();
-    $('#pkgTotal').textContent = money(total());
+    // Six hours has no total, so the letter leaves out what it comes to.
+    $('#pkgCost').hidden = total() === null;
+    if (total() !== null) $('#pkgTotal').textContent = money(total());
   }
 
   function update(user) {
@@ -356,7 +367,8 @@
     renderMatch(user);
     renderLetter();
     const name = matching();
-    statusEl.textContent = 'Estimated total ' + money(total()) + (name ? ', the same as my ' + name + ' collection.' : '.');
+    statusEl.textContent = total() === null ? 'Six hours is priced in your proposal.'
+      : 'Estimated total ' + money(total()) + (name ? ', the same as my ' + name + ' collection.' : '.');
     if (user) {
       try { history.replaceState(null, '', location.pathname + query() + location.hash); } catch (e) { /* the address bar keeps the old link */ }
       $('#copied').textContent = '';
@@ -434,7 +446,7 @@
 
   function message() {
     const lines = items().map((it) => it.name + ': ' + priceLabel(it.price).toLowerCase());
-    lines.push('Estimated total: ' + money(total()));
+    lines.push('Estimated total: ' + (total() === null ? 'in the proposal' : money(total())));
     if (moved) lines.push('Coverage window: ' + fmtRange(start, start + state.hours * 60));
     const notes = $('#notes').value.trim();
     return 'Package from the pricing guide\n' + lines.join('\n') + (notes ? '\n\nAnything else: ' + notes : '');

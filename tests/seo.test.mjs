@@ -62,5 +62,5 @@ test('public pages use clean URLs, one heading, unique titles and complete socia
   assert.match(read('index.html'), /<title>Seattle Wedding Photographers/);
   const business = JSON.parse(read('index.html').match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)[1]);
   assert.equal(business['@id'], `${origin}/#business`);
-  assert.match(business.description, /\$4,000/);
+  assert.doesNotMatch(business.description, /\$/);
 });

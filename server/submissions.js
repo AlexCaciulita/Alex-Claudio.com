@@ -94,7 +94,7 @@ async function sendPackageEmail(couple, priced) {
   const to = process.env.CONTACT_TO_EMAIL || 'contact@alex-claudio.com';
   const from = process.env.CONTACT_FROM_EMAIL || 'Alex Claudio Site <onboarding@resend.dev>';
   const who = couple.names || couple.email || 'A couple';
-  const total = `$${priced.total.toLocaleString('en-US')}`;
+  const total = priced.total === null ? 'price in the proposal' : `$${priced.total.toLocaleString('en-US')}`;
   const after = `It’s saved on their inquiry in the studio dashboard${couple.priceSet ? ', with the agreed price set to the total' : ''}.`;
   const body = {
     from,

@@ -40,19 +40,21 @@ function readChoice(body) {
 // The same lines and total the guide's package sheet shows.
 function pricePackage(choice) {
   const P = priceList();
-  const lines = [{ name: `Wedding day, ${choice.hours} hours`, price: P.base + (choice.hours - P.baseHours) * P.perHour }];
+  // Six hours has no price in the guide; it is priced in the proposal, so that package has no total.
+  const hoursPrice = choice.hours < P.pricedFromHours ? null : P.pricedFrom + (choice.hours - P.pricedFromHours) * P.perHour;
+  const lines = [{ name: `Wedding day, ${choice.hours} hours`, price: hoursPrice }];
   // A second photographer is an addition from eight hours; the collections are priced without one.
   const second = choice.hours >= P.secondFromHours && choice.second;
   if (second) lines.push({ name: 'Second photographer', price: P.secondPhotographer });
   if (choice.session) lines.push({ name: 'Engagement session', price: P.session });
   if (choice.album) lines.push({ name: ALBUMS[choice.album], price: P.albums[choice.album] });
-  const total = lines.reduce((sum, line) => sum + line.price, 0);
+  const total = lines.some((line) => line.price === null) ? null : lines.reduce((sum, line) => sum + line.price, 0);
   const match = Object.values(P.collections).find((c) => c.hours === choice.hours && c.session === choice.session
     && c.album === choice.album && second === Boolean(c.second));
   const collection = match ? match.name : '';
   const summary = [
-    ...lines.map((line) => `${line.name}: ${line.price ? money(line.price) : 'included'}`),
-    `Estimated total: ${money(total)}${collection ? ` (the ${collection} collection)` : ''}`,
+    ...lines.map((line) => `${line.name}: ${line.price === null ? 'in the proposal' : line.price ? money(line.price) : 'included'}`),
+    `Estimated total: ${total === null ? 'in the proposal' : money(total)}${collection ? ` (the ${collection} collection)` : ''}`,
     ...(choice.window ? [`Coverage window: ${choice.window}`] : []),
     ...(choice.notes ? ['', `Anything else: ${choice.notes}`] : [])
   ].join('\n');
