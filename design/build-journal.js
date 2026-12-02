@@ -54,7 +54,7 @@ function fixHours(s) {
   const b = s.indexOf('<section class="article-section" id="section-7">');
   if (a < 0 || b <= a) throw new Error('content fix did not match: section 6 body');
   const section6 = '<section class="article-section" id="section-6"><h3>What every wedding includes</h3>\n' +
-    '<p>Every wedding includes me for every hour you book, a consultation and timeline planning before the day, every photograph edited by me in high resolution, and a private online gallery with downloads and personal printing rights.</p>\n' +
+    '<p>Every wedding includes me for every hour you book, a consultation and timeline planning before the day, all photographs carefully edited in high resolution, and a private online gallery with downloads and personal printing rights.</p>\n' +
     '<p><a href="../../blog/seattle-engagement-photos/">Engagement sessions</a>, extra hours and custom-designed leather albums can be added. Your proposal sets out the coverage, tax, travel and any additions before you book, so you can check it against the moments you marked in Part 1.</p>\n</section>\n';
   return s.slice(0, a) + section6 + s.slice(b);
 }
