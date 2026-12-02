@@ -7,6 +7,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { ANALYTICS_MIGRATION, analyticsMethods } = require('./analytics');
 const { isValidIsoDate, parseWeddingDate } = require('./dates');
+const { readPrices } = require('../guide');
 const { migrateAssistant, assistantMethods } = require('./assistant-store');
 const { migrateProject, projectMethods } = require('./project');
 const { migrateContracts, contractMethods } = require('./contracts');
@@ -79,6 +80,30 @@ CREATE TABLE IF NOT EXISTS imports (
   PRIMARY KEY (source, legacy_id)
 );
 `;
+
+// A guide link's own details, added later: the couple's prices (JSON, whole dollars), a note shown on their guide,
+// the collection it opens on, the last day the prices are held, and when the couple first opened it.
+const GUIDE_LINK_COLUMNS = {
+  prices: 'TEXT', note: "TEXT NOT NULL DEFAULT ''", start: "TEXT NOT NULL DEFAULT ''",
+  held_until: "TEXT CHECK (held_until IS NULL OR held_until GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]')",
+  opened_at: 'TEXT', updated_at: 'TEXT'
+};
+function migrateGuideLinks(db) {
+  const have = new Set(db.prepare('PRAGMA table_info(guide_links)').all().map((column) => column.name));
+  for (const [name, type] of Object.entries(GUIDE_LINK_COLUMNS)) if (!have.has(name)) db.exec(`ALTER TABLE guide_links ADD COLUMN ${name} ${type}`);
+}
+
+const parsePrices = (value) => {
+  if (!value) return null;
+  // Checked again on the way out, so a saved set that no longer fits the price list falls back to the usual prices.
+  try { return readPrices(JSON.parse(value)).prices || null; } catch (error) { return null; }
+};
+const mapGuideLink = (row) => (row ? {
+  code: row.code, created_at: row.created_at, sent_at: row.sent_at || null, opened_at: row.opened_at || null,
+  prices: parsePrices(row.prices), note: row.note || '', start: row.start || '', held_until: row.held_until || null
+} : null);
+// "2027-06-05" -> "June 5, 2027".
+const longDay = (iso) => new Date(`${iso}T12:00:00Z`).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
 
 const quoteIdent = (name) => `"${String(name).replace(/"/g, '""')}"`;
 const toCents = (dollars) => (dollars === null || dollars === undefined ? null : Math.round(Number(dollars) * 100));
@@ -203,6 +228,7 @@ function createStore(env = process.env, sqlite) {
     try {
       handle.exec('PRAGMA busy_timeout = 5000; PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL;');
       handle.exec(MIGRATION);
+      migrateGuideLinks(handle);
       handle.exec(ANALYTICS_MIGRATION);
       migrateWork(handle);
       migrateProject(handle);
@@ -439,11 +465,49 @@ function createStore(env = process.env, sqlite) {
       return { code: row.code, sent_at: row.sent_at || null };
     }),
 
-    // Whose guide link this is: their names, for the greeting, and whether they've sent a package before.
-    guideCouple: (code) => use((target) => {
-      const row = target.prepare(`SELECT i.names, g.sent_at FROM guide_links g JOIN inquiries i ON i.id = g.inquiry_id
-        WHERE g.code = ?`).get(String(code));
-      return row ? { names: row.names, sent_at: row.sent_at || null } : null;
+    // A couple's guide link with everything set for it, or null when they don't have one yet.
+    guideLinkDetails: (inquiryId) => use((target) => mapGuideLink(target.prepare(
+      'SELECT code, created_at, sent_at, opened_at, prices, note, start, held_until FROM guide_links WHERE inquiry_id = ?').get(Number(inquiryId)))),
+
+    // Sets a couple's guide link: their prices, the note, where it opens and how long the prices are held.
+    // The link is made if they don't have one. Names, email, date and place are kept on the inquiry itself.
+    saveGuideLink: (inquiryId, { prices, note, start, held_until: heldUntil }) => use((target) => {
+      const id = Number(inquiryId);
+      const couple = target.prepare('SELECT names, email FROM inquiries WHERE id = ?').get(id);
+      if (!couple) return null;
+      const had = target.prepare('SELECT code FROM guide_links WHERE inquiry_id = ?').get(id);
+      target.exec('BEGIN');
+      try {
+        target.prepare('INSERT OR IGNORE INTO guide_links (code, inquiry_id) VALUES (?, ?)').run(crypto.randomBytes(18).toString('base64url'), id);
+        target.prepare(`UPDATE guide_links SET prices = ?, note = ?, start = ?, held_until = ?, updated_at = ${NOW} WHERE inquiry_id = ?`)
+          .run(JSON.stringify(prices), note, start, heldUntil, id);
+        logActivity(target, { inquiryId: id, actor: 'you', kind: 'guide', summary: `${had ? 'Changed' : 'Made'} the pricing link for ${couple.names || couple.email || 'a couple'}` });
+        target.exec('COMMIT');
+      } catch (error) {
+        target.exec('ROLLBACK');
+        throw error;
+      }
+      return mapGuideLink(target.prepare('SELECT code, created_at, sent_at, opened_at, prices, note, start, held_until FROM guide_links WHERE inquiry_id = ?').get(id));
+    }),
+
+    // Whose guide link this is, for their copy of the guide: names, date, place, Alex's note, where it opens,
+    // and their prices while they're held. The first real visit is noted (Alex's own previews are not).
+    guideCouple: (code, { opened = false } = {}) => use((target) => {
+      const row = target.prepare(`SELECT i.id, i.names, i.wedding_date, i.event_date, i.location, g.sent_at, g.opened_at, g.prices, g.note, g.start, g.held_until
+        FROM guide_links g JOIN inquiries i ON i.id = g.inquiry_id WHERE g.code = ?`).get(String(code));
+      if (!row) return null;
+      if (opened && !row.opened_at) {
+        target.prepare(`UPDATE guide_links SET opened_at = ${NOW} WHERE code = ? AND opened_at IS NULL`).run(String(code));
+        logActivity(target, { inquiryId: row.id, actor: 'website', kind: 'guide', summary: `${row.names || 'The couple'} opened their pricing guide` });
+      }
+      const expired = Boolean(row.held_until && row.held_until < todayIn(paths.timeZone));
+      return {
+        names: row.names, sent_at: row.sent_at || null,
+        date: row.wedding_date ? longDay(row.wedding_date) : String(row.event_date || '').trim(),
+        location: String(row.location || '').trim(), note: row.note || '', start: row.start || '',
+        prices: expired ? null : parsePrices(row.prices),
+        held_until: row.held_until ? longDay(row.held_until) : '', expired
+      };
     }),
 
     // A package sent from a guide link lands on that inquiry: the coverage, the package itself and a note.

@@ -37,11 +37,53 @@ function readChoice(body) {
   return { choice: { hours, session: b.session === true, album, second: b.second === true, notes, window } };
 }
 
-// The same lines and total the guide's package sheet shows.
-function pricePackage(choice) {
+// A couple's own prices, set in the studio, in whole dollars. 0 means it's included at no charge. Six hours is
+// priced in the proposal, so its price is blank unless Alex gives a couple a six-hour price of their own.
+const PRICE_FIELDS = {
+  sixHours: 'The six-hour price', sevenHours: 'The seven-hour price', perHour: 'Each extra hour',
+  secondPhotographer: 'The second photographer', session: 'The engagement session', album10: 'The 10 × 10 album', album12: 'The 12 × 12 album'
+};
+const MAX_PRICE = 100000;
+
+// The usual prices, in the flat shape the studio's form uses.
+function usualPrices() {
   const P = priceList();
-  // Six hours has no price in the guide; it is priced in the proposal, so that package has no total.
-  const hoursPrice = choice.hours < P.pricedFromHours ? null : P.pricedFrom + (choice.hours - P.pricedFromHours) * P.perHour;
+  return { sixHours: null, sevenHours: P.pricedFrom, perHour: P.perHour, secondPhotographer: P.secondPhotographer, session: P.session, album10: P.albums['10'], album12: P.albums['12'] };
+}
+
+// Checks a set of prices from the studio's form. Anything missing, fractional or out of range is refused.
+function readPrices(input) {
+  const b = input && typeof input === 'object' && !Array.isArray(input) ? input : {};
+  const prices = {};
+  for (const [key, label] of Object.entries(PRICE_FIELDS)) {
+    const raw = typeof b[key] === 'string' ? b[key].replace(/[$,\s]/g, '') : b[key];
+    const blank = raw === '' || raw === null || raw === undefined;
+    if (blank && key === 'sixHours') { prices[key] = null; continue; }
+    const value = blank ? NaN : Number(raw);
+    if (!Number.isInteger(value) || value < 0 || value > MAX_PRICE) return { error: `${label} needs a whole-dollar price between $0 and ${money(MAX_PRICE)}.` };
+    prices[key] = value;
+  }
+  if (prices.sevenHours < 100) return { error: 'The seven-hour price needs to be at least $100.' };
+  if (prices.sixHours !== null && (prices.sixHours < 100 || prices.sixHours >= prices.sevenHours)) {
+    return { error: 'The six-hour price needs to be at least $100 and less than the seven-hour price, or left blank.' };
+  }
+  return { prices };
+}
+
+// The full price list with a couple's own prices in place of the usual ones.
+function withPrices(flat) {
+  const P = priceList();
+  if (!flat) return P;
+  return { ...P, sixHours: flat.sixHours, pricedFrom: flat.sevenHours, perHour: flat.perHour, secondPhotographer: flat.secondPhotographer, session: flat.session, albums: { 10: flat.album10, 12: flat.album12 } };
+}
+
+// The same lines and total the guide's package sheet shows, at a couple's own prices when they have them.
+function pricePackage(choice, flat = null) {
+  const P = withPrices(flat);
+  // Six hours has no price in the guide; it is priced in the proposal, so that package has no total, unless the
+  // couple's own link gives them a six-hour price.
+  const hoursPrice = choice.hours < P.pricedFromHours ? (Number.isInteger(P.sixHours) ? P.sixHours : null)
+    : P.pricedFrom + (choice.hours - P.pricedFromHours) * P.perHour;
   const lines = [{ name: `Wedding day, ${choice.hours} hours`, price: hoursPrice }];
   // A second photographer is an addition from eight hours; the collections are priced without one.
   const second = choice.hours >= P.secondFromHours && choice.second;
@@ -61,4 +103,4 @@ function pricePackage(choice) {
   return { lines, total, collection, hoursText: `${WORDS[choice.hours]} hours`, summary };
 }
 
-module.exports = { GUIDE_CODE, money, priceList, pricePackage, readChoice };
+module.exports = { GUIDE_CODE, PRICE_FIELDS, money, priceList, pricePackage, readChoice, readPrices, usualPrices, withPrices };

@@ -8,7 +8,7 @@ import { test } from 'node:test';
 const require = createRequire(import.meta.url);
 const { createApp } = require('../server');
 const { createStore } = require('../server/admin/store');
-const { priceList, pricePackage, readChoice } = require('../server/guide');
+const { priceList, pricePackage, readChoice, readPrices, usualPrices } = require('../server/guide');
 
 const PASSWORD = 'correct horse battery staple';
 const P = priceList();
@@ -117,7 +117,8 @@ test('a couple’s guide link sends their package to the inquiry they already se
       const lookup = async (value) => fetch(`${origin}/api/guide/${value}`);
       const couple = await lookup(code);
       assert.equal(couple.headers.get('cache-control'), 'no-store');
-      assert.deepEqual(await couple.json(), { names: 'Sam and Riley', sent: false });
+      const plain = { names: 'Sam and Riley', date: 'June 5, 2027', location: 'Woodinville', note: '', start: '', prices: null, heldUntil: '', expired: false };
+      assert.deepEqual(await couple.json(), { ...plain, sent: false });
       assert.equal((await lookup('A'.repeat(24))).status, 404);
       assert.equal((await lookup('not-a-code')).status, 404);
 
@@ -136,7 +137,7 @@ test('a couple’s guide link sends their package to the inquiry they already se
       assert.match(found.inquiry.fields.package, /^Wedding day, 8 hours: \$5,000\n10 × 10 in leather album: \$700\nEstimated total: \$5,700 \(the Signature collection\)\nCoverage window: 1 to 9 pm\n\nAnything else: Rehearsal dinner too$/);
       assert.match(found.notes[0].body, /^Sent a package from the pricing guide\.\n/);
       assert.ok(found.guide.sent_at);
-      assert.deepEqual(await (await lookup(code)).json(), { names: 'Sam and Riley', sent: true });
+      assert.deepEqual(await (await lookup(code)).json(), { ...plain, sent: true });
 
       // A changed package replaces the last one, and the price follows it while Alex hasn't set one by hand.
       assert.equal((await send({ hours: 10, session: true, album: '12', second: true })).status, 200);
@@ -171,6 +172,106 @@ test('a couple’s guide link sends their package to the inquiry they already se
       assert.match((await refused.json()).error, /six and twelve hours/);
 
       assert.equal((await store.listInquiries()).length, 1, 'no second inquiry for the same couple');
+    });
+  } finally {
+    await store.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a couple’s own prices are checked whole dollar by whole dollar', () => {
+  const usual = usualPrices();
+  // Six hours has no usual price: it's priced in the proposal unless a couple gets a six-hour price of their own.
+  assert.deepEqual(usual, { sixHours: null, sevenHours: P.pricedFrom, perHour: P.perHour, secondPhotographer: P.secondPhotographer, session: P.session, album10: P.albums['10'], album12: P.albums['12'] });
+  assert.deepEqual(readPrices({ ...usual, sevenHours: '4,000', session: 0 }).prices, { ...usual, sevenHours: 4000, session: 0 });
+  assert.equal(readPrices({ ...usual, sixHours: '' }).prices.sixHours, null);
+  assert.equal(readPrices({ ...usual, sixHours: '$3,800' }).prices.sixHours, 3800);
+  for (const bad of [{}, { ...usual, sevenHours: 50 }, { ...usual, sixHours: 50 }, { ...usual, sixHours: P.pricedFrom }, { ...usual, perHour: 450.5 },
+    { ...usual, session: -1 }, { ...usual, album12: 200000 }, { ...usual, album10: '' }]) {
+    assert.ok(readPrices(bad).error, JSON.stringify(bad));
+  }
+  const own = { sixHours: null, sevenHours: 4000, perHour: 400, secondPhotographer: 800, session: 0, album10: 600, album12: 800 };
+  const priced = pricePackage(readChoice({ hours: 9, session: true, album: '12', second: true }).choice, own);
+  assert.equal(priced.total, 4000 + 2 * 400 + 800 + 0 + 800);
+  assert.match(priced.summary, /Engagement session: included/);
+  assert.equal(pricePackage(readChoice({ hours: 6 }).choice, own).total, null);
+  assert.equal(pricePackage(readChoice({ hours: 6, album: '10' }).choice, { ...own, sixHours: 3500 }).total, 3500 + 600);
+});
+
+test('Alex makes a pricing link with a couple’s names, date, note and own prices', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'guide-links-'));
+  const store = createStore({ RAILWAY_VOLUME_MOUNT_PATH: dir });
+  const held = new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10);
+  const own = { sixHours: 3500, sevenHours: 4000, perHour: 400, secondPhotographer: 800, session: 0, album10: 700, album12: 900 };
+  try {
+    await store.ready();
+    await withSite({ env: { ADMIN_PASSWORD: PASSWORD }, store }, async (origin) => {
+      const body = {
+        couple: { names: 'Jo & Max', email: 'jo@example.com', wedding_date: '2027-08-14', location: 'Leavenworth' },
+        prices: own, note: 'So good to meet you at the show.', start: 'signature', held_until: held
+      };
+      const anonymous = await fetch(`${origin}/admin/api/guide-links`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      assert.equal(anonymous.status, 401);
+
+      const { cookie, csrf } = await signIn(origin);
+      const studio = (route, method = 'GET', payload) => fetch(`${origin}/admin/api${route}`, {
+        method, headers: { cookie, 'X-CSRF-Token': csrf, ...(payload ? { 'Content-Type': 'application/json' } : {}) }, body: payload ? JSON.stringify(payload) : undefined
+      });
+      assert.deepEqual((await (await studio('/guide-prices')).json()).usual, usualPrices());
+
+      const made = await studio('/guide-links', 'POST', body);
+      assert.equal(made.status, 201);
+      const { inquiry_id: id, link } = await made.json();
+      assert.match(link.code, /^[A-Za-z0-9_-]{24}$/);
+      assert.deepEqual(link.prices, own);
+      const { inquiry } = await store.getInquiry(id);
+      assert.equal(inquiry.names, 'Jo & Max');
+      assert.equal(inquiry.wedding_date, '2027-08-14');
+      assert.equal(inquiry.source, 'Pricing link');
+
+      // Alex's own look from the studio doesn't count as the couple opening it.
+      const look = await (await fetch(`${origin}/api/guide/${link.code}?preview=1`)).json();
+      assert.deepEqual(look, {
+        names: 'Jo & Max', sent: false, date: 'August 14, 2027', location: 'Leavenworth', note: 'So good to meet you at the show.',
+        start: 'signature', prices: own, heldUntil: new Date(`${held}T12:00:00Z`).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' }), expired: false
+      });
+      assert.equal((await (await studio(`/inquiries/${id}/guide-link`)).json()).link.opened_at, null);
+      await fetch(`${origin}/api/guide/${link.code}`);
+      assert.ok((await (await studio(`/inquiries/${id}/guide-link`)).json()).link.opened_at, 'the couple opening it is noted');
+
+      // Their package is priced at their prices on the server, whatever the browser says.
+      const send = (choice) => fetch(`${origin}/api/guide/${link.code}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(choice) });
+      const sent = await send({ hours: 8, album: '10', session: true, total: 1 });
+      assert.deepEqual(await sent.json(), { ok: true, total: 4000 + 400 + 700, collection: '' });
+      assert.match((await store.getInquiry(id)).inquiry.fields.package, /Engagement session: included/);
+      // Their own six-hour price gives six hours a total, where the usual guide prices it in the proposal.
+      assert.deepEqual(await (await send({ hours: 6 })).json(), { ok: true, total: 3500, collection: 'Essential' });
+      assert.equal((await store.getInquiry(id)).inquiry.price, 3500);
+
+      // After the held date their guide is back on the usual prices.
+      const changed = await studio(`/inquiries/${id}/guide-link`, 'PUT', { ...body, couple: { names: 'Jo & Max' }, held_until: '2020-01-01' });
+      assert.equal(changed.status, 200);
+      const expired = await (await fetch(`${origin}/api/guide/${link.code}?preview=1`)).json();
+      assert.equal(expired.prices, null);
+      assert.equal(expired.expired, true);
+      assert.equal(expired.heldUntil, 'January 1, 2020');
+      assert.deepEqual(await (await send({ hours: 8, album: '10' })).json(), { ok: true, total: 5700, collection: 'Signature' });
+
+      for (const [bad, message] of [
+        [{ ...body, prices: { ...own, sevenHours: 50 } }, /at least \$100/],
+        [{ ...body, prices: { ...own, sixHours: 4200 } }, /less than the seven-hour price/],
+        [{ ...body, start: 'deluxe' }, /collections/],
+        [{ ...body, held_until: 'soon' }, /real date/],
+        [{ ...body, couple: { email: 'nope' } }, /email/],
+        [{ ...body, couple: { names: '', email: '' } }, /names or an email/]
+      ]) {
+        const refused = await studio(`/inquiries/${id}/guide-link`, 'PUT', bad);
+        assert.equal(refused.status, 400, JSON.stringify(bad));
+        assert.match((await refused.json()).error, message);
+      }
+      const nobody = await studio('/guide-links', 'POST', { ...body, couple: {} });
+      assert.equal(nobody.status, 400);
+      assert.equal((await store.listInquiries()).length, 1);
     });
   } finally {
     await store.close();

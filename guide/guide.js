@@ -11,6 +11,8 @@
   const Ink = window.Ink;
 
   const P = JSON.parse($('#guide-prices').textContent);
+  // The usual prices, kept as they are: a couple's own link may put theirs in P.
+  const STD = JSON.parse($('#guide-prices').textContent);
   const WORDS = { 6: 'six', 7: 'seven', 8: 'eight', 9: 'nine', 10: 'ten', 11: 'eleven', 12: 'twelve' };
   const ALBUMS = {
     10: { name: '10 × 10 in leather album', sub: '30 pages, designed by me', short: 'a 10 × 10 album' },
@@ -48,7 +50,11 @@
   const q = new URLSearchParams(location.search);
   // A link Alex copies from the studio dashboard carries ?for=<code>: the package then goes to that couple's inquiry.
   const forCode = /^[A-Za-z0-9_-]{24}$/.test(q.get('for') || '') ? q.get('for') : '';
+  // Alex opening a couple's link from the studio adds ?preview=1, so it doesn't count as the couple opening it.
+  const preview = Boolean(forCode) && q.get('preview') === '1';
   const linked = P.collections[(q.get('c') || q.get('collection') || '').toLowerCase()];
+  // A link that names a package opens on it, ahead of the collection Alex chose for the couple.
+  const chose = Boolean(linked) || ['h', 's', 'a', 'p'].some((key) => q.has(key));
   if (linked) Object.assign(state, { hours: linked.hours, session: linked.session, album: linked.album, second: Boolean(linked.second) });
   const linkedHours = Number(q.get('h'));
   if (Number.isInteger(linkedHours) && linkedHours >= P.baseHours && linkedHours <= P.maxHours) state.hours = linkedHours;
@@ -56,11 +62,14 @@
   if (q.has('a')) state.album = P.albums[q.get('a')] ? q.get('a') : '';
   if (q.has('p')) state.second = q.get('p') === '1';
 
-  const hoursPrice = (h) => (h < P.pricedFromHours ? null : P.pricedFrom + (h - P.pricedFromHours) * P.perHour);
+  // A couple's own link can give them a six-hour price (P.sixHours); otherwise six hours is priced in the proposal.
+  const hoursPrice = (h) => (h < P.pricedFromHours ? (Number.isInteger(P.sixHours) ? P.sixHours : null) : P.pricedFrom + (h - P.pricedFromHours) * P.perHour);
   // From eight hours a second photographer can be added for P.secondPhotographer. The collections are priced
   // without one, so every extra hour or extra choice always costs more (tests/guide-links.test.mjs checks this).
   const canHaveSecond = () => state.hours >= P.secondFromHours;
   const hasSecond = () => canHaveSecond() && state.second;
+  const collectionPrice = (c) => (hoursPrice(c.hours) === null ? null
+    : hoursPrice(c.hours) + (c.session ? P.session : 0) + (c.album ? P.albums[c.album] : 0) + (c.second ? P.secondPhotographer : 0));
 
   function items() {
     const rate = state.hours < P.pricedFromHours ? 'The shortest day I book'
@@ -85,7 +94,7 @@
     return listJoin(parts);
   }
 
-  const query = () => (forCode ? '?for=' + forCode + '&' : '?') + 'h=' + state.hours + (state.session ? '&s=1' : '') + (state.album ? '&a=' + state.album : '') + (hasSecond() ? '&p=1' : '');
+  const query = (share) => (forCode ? '?for=' + forCode + (preview && !share ? '&preview=1' : '') + '&' : '?') + 'h=' + state.hours + (state.session ? '&s=1' : '') + (state.album ? '&a=' + state.album : '') + (hasSecond() ? '&p=1' : '');
 
   /* ---------- Handwriting ---------- */
 
@@ -288,7 +297,7 @@
     second.parentElement.classList.toggle('on', hasSecond());
     second.parentElement.classList.toggle('is-off', !canHaveSecond());
     $('#secondMeta').textContent = canHaveSecond()
-      ? (state.second ? 'Added \u00b7 ' + money(P.secondPhotographer) : money(P.secondPhotographer))
+      ? (state.second ? 'Added \u00b7 ' + priceLabel(P.secondPhotographer) : priceLabel(P.secondPhotographer))
       : 'From ' + WORDS[P.secondFromHours] + ' hours';
     const session = $('#session');
     session.checked = state.session;
@@ -409,7 +418,7 @@
 
   $('#copyLink').addEventListener('click', async () => {
     track('copy');
-    const url = location.origin + '/guide/' + query() + '#build';
+    const url = location.origin + '/guide/' + query(true) + '#build';
     const note = $('#copied');
     try {
       await navigator.clipboard.writeText(url);
@@ -452,27 +461,84 @@
     return 'Package from the pricing guide\n' + lines.join('\n') + (notes ? '\n\nAnything else: ' + notes : '');
   }
 
+  // The page's text repeats the usual prices. On a couple's own link with prices of their own, each one is
+  // swapped for theirs: amounts inside sentences by matching the usual amount, labels and card prices outright.
+  function repaintPrices() {
+    const swaps = new Map();
+    for (const key of ['pricedFrom', 'perHour', 'secondPhotographer', 'session']) if (STD[key] !== P[key]) swaps.set(money(STD[key]), money(P[key]));
+    if (swaps.size) {
+      const pattern = new RegExp(Array.from(swaps.keys(), (amount) => amount.replace(/[$.,]/g, '\\$&')).join('|'), 'g');
+      for (const el of [$('.cover .lede'), ...$$('#build .step-help'), ...$$('.col-option'), ...$$('#questions .qa p')]) {
+        const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+        for (let node = walker.nextNode(); node; node = walker.nextNode()) node.nodeValue = node.nodeValue.replace(pattern, (amount) => swaps.get(amount));
+      }
+    }
+    if (hoursPrice(P.baseHours) !== null) {
+      $$('#build .step-help').forEach((help) => { help.textContent = help.textContent.replace('Six hours is priced in your proposal.', 'Six hours is ' + money(hoursPrice(P.baseHours)) + '.'); });
+    }
+    $$('.hour input', builder).forEach((i) => {
+      const price = hoursPrice(Number(i.value));
+      i.parentElement.querySelector('.hour-p').textContent = price === null ? 'Ask' : money(price);
+    });
+    $$('.album input', builder).forEach((i) => { if (i.value) i.parentElement.querySelector('.opt-meta').textContent = priceLabel(P.albums[i.value]); });
+    $('#session').closest('label').querySelector('.opt-meta').textContent = '60 minutes · ' + priceLabel(P.session);
+    $$('[data-start]').forEach((button) => {
+      const price = collectionPrice(P.collections[button.dataset.start]);
+      const el = button.closest('.col-card').querySelector('.col-price');
+      el.textContent = price === null ? 'Priced in your proposal' : money(price);
+      el.classList.toggle('col-price-word', price === null);
+    });
+  }
+
   // With a couple's own link, the letter only needs the package: their names, date and email are already
-  // on the inquiry they sent, and the package is added to it.
+  // on the inquiry, and the package is added to it. The link can also carry their date and place, a note
+  // from Alex, prices of their own (held until a set day) and the collection to start from.
   let personal = null;
   function makePersonal(couple) {
     personal = couple;
     const names = String(couple.names || '').trim();
+    $('#kicker').textContent = ['Pricing guide for ' + (names || 'the two of you'), couple.date, couple.location].filter(Boolean).join(' · ');
     if (names) {
-      $('#kicker').textContent = 'Alex Claudio Photography · Pricing guide for ' + names;
       $('#personalNames').textContent = names;
       $('.lines .personal', form).hidden = false;
     }
     $$('.lines .guest', form).forEach((p) => { p.hidden = true; });
-    $('#sendBody').textContent = 'I’ll add it to the letter you already sent me and write back within a few hours.';
+    $('#sendBody').textContent = 'It comes straight to me, and I’ll write back within a few hours.';
     $('#sendLabel').textContent = 'Send my package';
     $('#sentBefore').hidden = !couple.sent;
+    if (couple.note) {
+      $('#personalNote').textContent = couple.note;
+      $('#personalNote').hidden = false;
+    }
+    const p = couple.prices;
+    if (p) {
+      Object.assign(P, { sixHours: p.sixHours, pricedFrom: p.sevenHours, perHour: p.perHour, secondPhotographer: p.secondPhotographer, session: p.session, albums: { 10: p.album10, 12: p.album12 } });
+      repaintPrices();
+    }
+    if (couple.heldUntil) {
+      $('#heldNote').textContent = couple.expired
+        ? 'The prices I held for you ended on ' + couple.heldUntil + '. These are my current prices.'
+        : 'These prices are held for you until ' + couple.heldUntil + '.';
+      $('#heldNote').hidden = false;
+      $('#coverMeta').textContent = couple.expired ? 'My current prices' : 'Prices held until ' + couple.heldUntil;
+    }
+    const start = P.collections[couple.start];
+    if (start && !chose) Object.assign(state, { hours: start.hours, session: start.session, album: start.album, second: Boolean(start.second) });
+    // Drawn again at once, with no count-up from the usual total.
+    shownTotal = total();
+    shownKeys = new Set(items().map((it) => it.key));
+    setHours(state.hours, false);
+    centerWindow(false);
   }
+  const showPrices = () => document.documentElement.classList.remove('holding');
   if (forCode) {
-    fetch('/api/guide/' + forCode, { headers: { Accept: 'application/json' } })
+    fetch('/api/guide/' + forCode + (preview ? '?preview=1' : ''), { headers: { Accept: 'application/json' } })
       .then((res) => (res.ok ? res.json() : null))
       .then((couple) => { if (couple) makePersonal(couple); })
-      .catch(() => { /* the ordinary letter still works */ });
+      .catch(() => { /* the ordinary letter still works */ })
+      .finally(showPrices);
+  } else {
+    showPrices();
   }
 
   async function sendPackage() {
