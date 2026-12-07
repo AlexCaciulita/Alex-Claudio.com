@@ -4,6 +4,7 @@ const { pipeline } = require('node:stream/promises');
 const express = require('express');
 const { CATEGORIES: GALLERY_CATEGORIES, GalleryError, getGallery, getPublicOrigin } = require('./server/gallery');
 const { SubmissionError, processSubmission, sendPackageEmail } = require('./server/submissions');
+const { missingPageTime, spamReason } = require('./server/spam');
 const { GUIDE_CODE, pricePackage, readChoice } = require('./server/guide');
 const { createAdminRouter } = require('./server/admin');
 const { createAssistant } = require('./server/admin/assistant');
@@ -140,10 +141,16 @@ function createApp(options = {}) {
     express.json({ limit: '64kb' }),
     async (req, res) => {
       const body = req.body || {};
-      if (String(body.company || '').trim()) {
+      const formName = String(body['form-name'] || '');
+      // Bot letters get the same answer as real ones, and nothing is emailed or saved.
+      const spam = spamReason(formName, body);
+      if (spam) {
+        console.log(`Dropped a ${formName || 'website'} submission that looked automated (${spam}).`);
         return res.status(200).json({ ok: true });
       }
-      const formName = String(body['form-name'] || '');
+      if (missingPageTime(formName, body)) {
+        return res.status(400).json({ error: 'Please reload the page and send your letter again' });
+      }
       try {
         await processSubmission(formName, body, { save: saveInquiry });
         count('inquiry', formName, req);

@@ -29,7 +29,7 @@
 <link rel="preload" as="image" href="/assets/responsive/guide-hero-road-1600.webp" imagesrcset="/assets/responsive/guide-hero-road-800.webp 800w, /assets/responsive/guide-hero-road-1200.webp 1200w, /assets/responsive/guide-hero-road-1600.webp 1600w, /assets/responsive/guide-hero-road-2000.webp 2000w" imagesizes="100vw">
 <script src="/assets/visits.js?v=2" defer></script>
 <script src="/guide/ink.js?v=1" defer></script>
-<script src="/guide/guide.js?v=9" defer></script>
+<script src="/guide/guide.js?v=10" defer></script>
 <!-- Every price on this page comes from here. Six hours has no price on the page: it is priced in the proposal. The collection cards and hour labels below repeat them as text;
      tests/guide.test.mjs checks that the two agree. -->
 <script type="application/json" id="guide-prices">
@@ -355,7 +355,7 @@
     </div>
     <form class="letter-form" id="sendForm" method="post" action="/api/submissions" data-endpoint="/api/submissions" novalidate>
       <input type="hidden" name="form-name" value="contact">
-      <div class="sr" aria-hidden="true"><label for="fCompany">Company</label><input id="fCompany" name="company" tabindex="-1" autocomplete="off"></div>
+      <div class="sr" aria-hidden="true"><label for="fCompany">Company</label><input id="fCompany" name="company" tabindex="-1" autocomplete="off"><label for="fWebsite">Website</label><input id="fWebsite" name="website" tabindex="-1" autocomplete="off"></div>
       <div class="lines">
         <p>Hello, Alex.</p>
         <p class="guest">We&rsquo;re <label class="sr" for="fNames">Your names</label><input id="fNames" name="names" required placeholder="your names" autocomplete="name">, and we&rsquo;re getting married on <label class="sr" for="fDate">Wedding date</label><input id="fDate" name="event_date" required placeholder="the date"> in <label class="sr" for="fPlace">Place</label><input id="fPlace" name="location" placeholder="the place">.</p>

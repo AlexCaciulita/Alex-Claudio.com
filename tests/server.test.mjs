@@ -104,7 +104,7 @@ test('submission endpoint validates requests and silently accepts honeypots', as
     const short = await fetch(`${origin}/api/submissions`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: 'form-name=contact&names=Ana+and+Iulian&event_date=June+2027&email=ana%40example.com&message=Coverage%3A+eight+hours.'
+      body: 'form-name=contact&names=Ana+and+Iulian&event_date=June+2027&email=ana%40example.com&message=Coverage%3A+eight+hours.&t=15000'
     });
     assert.equal(short.status, 503);
 

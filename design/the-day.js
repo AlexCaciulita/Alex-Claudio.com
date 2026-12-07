@@ -849,6 +849,7 @@
       const data = new URLSearchParams();
       data.set('form-name', 'contact');
       $$('input[name]', form).forEach((el) => { if (!el.hasAttribute('data-fold')) data.set(el.name, el.value.trim()); });
+      data.set('t', String(Math.round(performance.now())));
       data.set('hours', hoursSel.value === 'unsure' ? 'Not sure yet' : hoursSel.options[hoursSel.selectedIndex].text + ' hours');
       const care = $('#fCare').value.trim();
       if (care) data.set('care', care);

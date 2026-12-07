@@ -572,7 +572,8 @@
     const send = $('button[type="submit"]', form);
     const data = new URLSearchParams();
     data.set('form-name', 'contact');
-    for (const name of ['names', 'event_date', 'location', 'email', 'company']) data.set(name, form.elements[name].value.trim());
+    for (const name of ['names', 'event_date', 'location', 'email', 'company', 'website']) data.set(name, form.elements[name].value.trim());
+    data.set('t', String(Math.round(performance.now())));
     data.set('hours', WORDS[state.hours] + ' hours');
     data.set('collection', matching() || 'Custom package');
     data.set('message', message());

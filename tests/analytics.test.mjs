@@ -249,7 +249,7 @@ test('the website counts its own pages from its own visitors, and nothing else',
     assert.equal(who.userAgent, IPHONE);
     assert.deepEqual(store.calls.times, [{ page: pageId('f'), seconds: 75 }]);
 
-    const letter = new URLSearchParams({ 'form-name': 'contact', company: '', names: 'Maria and Dan', email: 'maria@example.com', event_date: 'August 7, 2027' });
+    const letter = new URLSearchParams({ 'form-name': 'contact', company: '', names: 'Maria and Dan', email: 'maria@example.com', event_date: 'August 7, 2027', t: '41000' });
     const sent = await fetch(`${origin}/api/submissions`, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'User-Agent': IPHONE }, body: letter.toString() });
     assert.equal(sent.status, 200);
     await settle();
@@ -260,7 +260,7 @@ test('the website counts its own pages from its own visitors, and nothing else',
 test('an inquiry still goes through when counting it fails', async () => {
   const store = { ...countingStore(), recordAction: () => { throw new Error('disk full'); } };
   await withSite({ env: {}, store }, async (origin) => {
-    const letter = new URLSearchParams({ 'form-name': 'contact', company: '', names: 'Maria and Dan', email: 'maria@example.com', event_date: 'August 7, 2027' });
+    const letter = new URLSearchParams({ 'form-name': 'contact', company: '', names: 'Maria and Dan', email: 'maria@example.com', event_date: 'August 7, 2027', t: '41000' });
     const sent = await fetch(`${origin}/api/submissions`, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'User-Agent': IPHONE }, body: letter.toString() });
     assert.equal(sent.status, 200);
   });
