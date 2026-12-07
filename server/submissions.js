@@ -1,6 +1,6 @@
 const { google } = require('googleapis');
 
-const HIDDEN_FIELDS = new Set(['company', 'website', 't', 'form-name', 'bot-field']);
+const HIDDEN_FIELDS = new Set(['company', 'website', 't', 'cf-turnstile-response', 'form-name', 'bot-field']);
 const ALLOWED_FORMS = new Set(['contact', 'wedding-show-lead']);
 const FIELD_LABELS = {
   names: 'Name',

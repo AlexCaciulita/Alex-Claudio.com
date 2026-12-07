@@ -17,7 +17,7 @@ const { migrateWork, workMethods, syncTasks, logActivity, describeChange, stageO
 
 const STATUSES = ['new', 'replied', 'booked', 'not_booked'];
 const TEXT_LIMITS = { names: 300, email: 300, phone: 100, event_date: 200, location: 300, hours: 300, care: 1000, message: 5000, source: 300 };
-const SUBMISSION_HIDDEN = new Set(['company', 'website', 't', 'form-name', 'bot-field']);
+const SUBMISSION_HIDDEN = new Set(['company', 'website', 't', 'cf-turnstile-response', 'form-name', 'bot-field']);
 const HIDDEN_COLUMN = /password|passwd|passcode|pwd|(^|_)pass($|_)|hash|digest|secret|token|salt|api_?key|private_?key|credential|(^|_)(otp|totp|mfa)($|_)|session_?(id|key|token|data)|^(sid|sess)$|cookie|cvv|cvc|card_?num/i;
 const HIDDEN_TABLES = new Set(['sessions', 'session']);
 const ORDER_COLUMNS = ['created_at', 'createdat', 'created', 'submitted_at', 'inserted_at', 'received_at', 'occurred_at', 'attempted_at', 'applied_at', 'inserted', 'timestamp', 'date', 'updated_at'];

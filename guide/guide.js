@@ -552,6 +552,22 @@
     });
   }
 
+  // Cloudflare Turnstile, when the site has keys for it: an invisible check that shows a question only to suspected bots.
+  let turnstileId = null;
+  fetch('/api/form-config').then((res) => (res.ok ? res.json() : {})).then(({ turnstileSiteKey }) => {
+    if (!turnstileSiteKey) return;
+    const box = document.createElement('div');
+    box.className = 'turnstile';
+    $('.sign', form).before(box);
+    const script = document.createElement('script');
+    script.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+    script.async = true;
+    script.addEventListener('load', () => {
+      turnstileId = window.turnstile.render(box, { sitekey: turnstileSiteKey, appearance: 'interaction-only', action: 'contact' });
+    });
+    document.head.appendChild(script);
+  }).catch(() => {});
+
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
     const err = $('#formError');
@@ -569,11 +585,17 @@
       return;
     }
     if (form.classList.contains('sending')) return;
+    const proof = !personal && turnstileId !== null && window.turnstile ? window.turnstile.getResponse(turnstileId) || '' : null;
+    if (proof === '') {
+      err.textContent = 'One moment, the page is still checking your letter. Please press send again, or write to contact@alex-claudio.com.';
+      return;
+    }
     const send = $('button[type="submit"]', form);
     const data = new URLSearchParams();
     data.set('form-name', 'contact');
     for (const name of ['names', 'event_date', 'location', 'email', 'company', 'website']) data.set(name, form.elements[name].value.trim());
     data.set('t', String(Math.round(performance.now())));
+    if (proof) data.set('cf-turnstile-response', proof);
     data.set('hours', WORDS[state.hours] + ' hours');
     data.set('collection', matching() || 'Custom package');
     data.set('message', message());
@@ -595,6 +617,8 @@
     } catch (e2) {
       err.textContent = 'Your letter did not go through. Please check your connection and try again, or write to contact@alex-claudio.com.';
     }
+    // A Turnstile pass works once, so get a fresh one ready in case they send again.
+    if (proof) window.turnstile.reset(turnstileId);
     form.classList.remove('sending');
     send.disabled = false;
     if (!ok) return;
