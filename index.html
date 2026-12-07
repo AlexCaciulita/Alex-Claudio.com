@@ -747,7 +747,7 @@ html.reduce .aperture { clip-path: none !important; }
     </div>
     <form class="letter-form" id="letterForm" method="post" action="/api/submissions" data-endpoint="/api/submissions" novalidate>
       <input type="hidden" name="form-name" value="contact">
-      <div class="sr" aria-hidden="true"><label for="fCompany">Company</label><input id="fCompany" name="company" tabindex="-1" autocomplete="off"></div>
+      <div class="sr" aria-hidden="true"><label for="fCompany">Company</label><input id="fCompany" name="company" tabindex="-1" autocomplete="off"><label for="fWebsite">Website</label><input id="fWebsite" name="website" tabindex="-1" autocomplete="off"></div>
       <div class="lines">
         <p>Hello, Alex.</p>
         <p>We&rsquo;re <label class="sr" for="fNames">Your names</label><input id="fNames" name="names" required placeholder="your names" autocomplete="name">, and we&rsquo;re getting married on <label class="sr" for="fDate">Wedding date</label><input id="fDate" name="event_date" required placeholder="the date"> in <label class="sr" for="fPlace">Place</label><input id="fPlace" name="location" placeholder="the place">.</p>
@@ -1612,6 +1612,23 @@ html.reduce .aperture { clip-path: none !important; }
     sizeInput(el);
     el.addEventListener('input', () => { sizeInput(el); el.classList.remove('bad'); });
   });
+  // Cloudflare Turnstile, when the site has keys for it: an invisible check that shows a question only to suspected bots.
+  let turnstileId = null;
+  if (form.dataset.endpoint) {
+    fetch('/api/form-config').then((res) => (res.ok ? res.json() : {})).then(({ turnstileSiteKey }) => {
+      if (!turnstileSiteKey) return;
+      const box = document.createElement('div');
+      box.className = 'turnstile';
+      $('.sign', form).before(box);
+      const script = document.createElement('script');
+      script.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+      script.async = true;
+      script.addEventListener('load', () => {
+        turnstileId = window.turnstile.render(box, { sitekey: turnstileSiteKey, appearance: 'interaction-only', action: 'contact' });
+      });
+      document.head.appendChild(script);
+    }).catch(() => {});
+  }
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
     const bad = [];
@@ -1632,10 +1649,17 @@ html.reduce .aperture { clip-path: none !important; }
     const endpoint = form.dataset.endpoint;
     if (endpoint) {
       if (form.classList.contains('sending')) return;
+      const proof = turnstileId !== null && window.turnstile ? window.turnstile.getResponse(turnstileId) || '' : null;
+      if (proof === '') {
+        err.textContent = 'One moment, the page is still checking your letter. Please press send again, or write to contact@alex-claudio.com.';
+        return;
+      }
       const send = $('button[type="submit"]', form);
       const data = new URLSearchParams();
       data.set('form-name', 'contact');
       $$('input[name]', form).forEach((el) => { if (!el.hasAttribute('data-fold')) data.set(el.name, el.value.trim()); });
+      data.set('t', String(Math.round(performance.now())));
+      if (proof) data.set('cf-turnstile-response', proof);
       data.set('hours', hoursSel.value === 'unsure' ? 'Not sure yet' : hoursSel.options[hoursSel.selectedIndex].text + ' hours');
       const care = $('#fCare').value.trim();
       if (care) data.set('care', care);
@@ -1654,6 +1678,8 @@ html.reduce .aperture { clip-path: none !important; }
       } catch (e2) {
         err.textContent = 'Your letter did not go through. Please check your connection and try again, or write to contact@alex-claudio.com.';
       }
+      // A Turnstile pass works once, so get a fresh one ready in case they send again.
+      if (proof) window.turnstile.reset(turnstileId);
       form.classList.remove('sending');
       send.disabled = false;
       if (!ok) return;

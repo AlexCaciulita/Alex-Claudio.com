@@ -4,6 +4,8 @@ const { pipeline } = require('node:stream/promises');
 const express = require('express');
 const { CATEGORIES: GALLERY_CATEGORIES, GalleryError, getGallery, getPublicOrigin } = require('./server/gallery');
 const { SubmissionError, processSubmission, sendPackageEmail } = require('./server/submissions');
+const { missingPageTime, spamReason } = require('./server/spam');
+const { TOKEN_FIELD: TURNSTILE_FIELD, turnstileKeys, verifyTurnstile } = require('./server/turnstile');
 const { GUIDE_CODE, pricePackage, readChoice } = require('./server/guide');
 const { createAdminRouter } = require('./server/admin');
 const { createAssistant } = require('./server/admin/assistant');
@@ -122,6 +124,13 @@ function createApp(options = {}) {
 
   app.get('/health', (req, res) => res.status(200).json({ status: 'ok' }));
 
+  // The contact forms ask this whether to load Cloudflare Turnstile. Only the public site key is ever sent.
+  app.get('/api/form-config', (req, res) => {
+    const turnstile = turnstileKeys(env);
+    res.set('Cache-Control', 'no-store');
+    res.json({ turnstileSiteKey: turnstile ? turnstile.siteKey : null });
+  });
+
   app.get('/api/gallery', async (req, res) => {
     try {
       const gallery = await getGallery(String(req.query.c || ''));
@@ -140,10 +149,25 @@ function createApp(options = {}) {
     express.json({ limit: '64kb' }),
     async (req, res) => {
       const body = req.body || {};
-      if (String(body.company || '').trim()) {
+      const formName = String(body['form-name'] || '');
+      // Bot letters get the same answer as real ones, and nothing is emailed or saved.
+      const spam = spamReason(formName, body);
+      if (spam) {
+        console.log(`Dropped a ${formName || 'website'} submission that looked automated (${spam}).`);
         return res.status(200).json({ ok: true });
       }
-      const formName = String(body['form-name'] || '');
+      if (missingPageTime(formName, body)) {
+        return res.status(400).json({ error: 'Please reload the page and send your letter again' });
+      }
+      const turnstile = turnstileKeys(env);
+      if (turnstile && formName === 'contact') {
+        const verdict = await verifyTurnstile({
+          secret: turnstile.secret, token: body[TURNSTILE_FIELD], remoteip: req.ip, fetchImpl: options.turnstileFetch || fetch
+        });
+        if (verdict === 'fail') {
+          return res.status(400).json({ error: 'The page could not confirm this letter came from a person. Please reload it and send again' });
+        }
+      }
       try {
         await processSubmission(formName, body, { save: saveInquiry });
         count('inquiry', formName, req);
