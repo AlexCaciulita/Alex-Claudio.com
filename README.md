@@ -92,8 +92,8 @@ alex-claudio-photography/
 3. **Layout**: Adjust grid columns and spacing in the CSS
 
 ### A couple's proposal page
-Each couple can have a private page at `/for/<names>-<random letters>/` (for example
-`for/andrew-and-mylaina-mqkl8/index.html`). It shares `for/proposal.css` and `for/proposal.js`; the prices it quotes,
+Each couple can have a private page at `/for/<names>-investment/` (for example
+`for/andrew-and-mylaina-investment/index.html`). A page that moves gets an entry in `movedProposals` in `server.js`. It shares `for/proposal.css` and `for/proposal.js`; the prices it quotes,
 the wedding date and the couple's budget live in the page's `<script type="application/json" id="proposal">` block.
 These pages are never indexed (a `noindex` meta tag and an `X-Robots-Tag` header), never go in `sitemap.xml` or the
 menus, and never carry the couple's own email addresses. `tests/proposal.test.mjs` checks all of this.
