@@ -500,6 +500,13 @@ function createApp(options = {}) {
   // The private studio dashboard: sign-in, inquiries, calendar and older records.
   app.use('/admin', createAdminRouter({ store, env, assistant, mailer: options.mailer }));
 
+  // A couple's own proposal page, /for/<couple>/, is shared by link only: never indexed, and the address isn't
+  // passed on to the sites it links to.
+  app.use('/for', (req, res, next) => {
+    res.set({ 'X-Robots-Tag': 'noindex, nofollow', 'Referrer-Policy': 'no-referrer' });
+    next();
+  });
+
   app.use(express.static(ROOT, {
     dotfiles: 'ignore',
     extensions: ['html'],
