@@ -53,6 +53,9 @@ test('the server marks couple proposal pages noindex', async () => {
     assert.equal(page.headers.get('referrer-policy'), 'no-referrer');
     const home = await fetch(origin + '/');
     assert.equal(home.headers.get('x-robots-tag'), null);
+    const moved = await fetch(origin + '/for/andrew-and-mylaina-mqkl8/?a=1', { redirect: 'manual' });
+    assert.equal(moved.status, 301);
+    assert.equal(moved.headers.get('location'), '/for/andrew-and-mylaina-investment/?a=1');
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }

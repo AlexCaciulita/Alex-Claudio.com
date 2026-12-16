@@ -507,6 +507,14 @@ function createApp(options = {}) {
     next();
   });
 
+  // Couple pages that moved to a new address. The part after # (their saved choices) stays with the browser.
+  const movedProposals = { '/for/andrew-and-mylaina-mqkl8': '/for/andrew-and-mylaina-investment/' };
+  app.get(Object.keys(movedProposals).flatMap((from) => [from, `${from}/`]), (req, res) => {
+    const queryAt = req.originalUrl.indexOf('?');
+    const query = queryAt < 0 ? '' : req.originalUrl.slice(queryAt);
+    res.redirect(301, movedProposals[req.path.replace(/\/$/, '')] + query);
+  });
+
   app.use(express.static(ROOT, {
     dotfiles: 'ignore',
     extensions: ['html'],
