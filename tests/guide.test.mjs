@@ -8,19 +8,24 @@ const page = read('guide/index.html');
 const script = read('guide/guide.js');
 const prices = JSON.parse(page.match(/<script type="application\/json" id="guide-prices">([\s\S]*?)<\/script>/)[1]);
 const money = (n) => '$' + n.toLocaleString('en-US');
-// Six hours has no price on the page: it is priced in the proposal.
-const hoursPrice = (h) => (h < prices.pricedFromHours ? null : prices.pricedFrom + (h - prices.pricedFromHours) * prices.perHour);
+// The public six-hour base and the seven-hour-and-up increment are quoted separately.
+const hoursPrice = (h) => (h < prices.pricedFromHours ? prices.sixHours : prices.pricedFrom + (h - prices.pricedFromHours) * prices.perHour);
 const packagePrice = ({ hours, session, album }) => (hoursPrice(hours) === null ? null
   : hoursPrice(hours) + (session ? prices.session : 0) + (album ? prices.albums[album] : 0));
 const label = (n) => (n === null ? 'Priced in your proposal' : money(n));
 
 test('the pricing guide adds up: collections, hours and add-ons agree with the price list', () => {
-  assert.equal(packagePrice(prices.collections.essential), null);
+  assert.equal(packagePrice(prices.collections.essential), 3500);
   assert.equal(prices.pricedFromHours, 7);
-  assert.equal(hoursPrice(7), 4500);
-  assert.doesNotMatch(page, /4,000|4000/, 'the six-hour price never appears on the page');
-  assert.equal(packagePrice(prices.collections.signature), 5700);
-  assert.equal(packagePrice(prices.collections.heirloom), 7500);
+  assert.equal(hoursPrice(7), 4000);
+  assert.equal(hoursPrice(8), 4500);
+  assert.match(page, /Six hours with me start at \$3,500\./);
+  assert.match(page, /For six or seven hours I work alone\./);
+  for (const id of ['barTotal', 'pkgTotal', 'total']) {
+    assert.equal(page.match(new RegExp(`id="${id}"[^>]*>([^<]+)<`))[1], money(hoursPrice(8)));
+  }
+  assert.equal(packagePrice(prices.collections.signature), 5200);
+  assert.equal(packagePrice(prices.collections.heirloom), 7000);
 
   for (const [key, collection] of Object.entries(prices.collections)) {
     const card = page.match(new RegExp(`<h3>${collection.name}</h3>\\s*<p class="col-price[^"]*">([^<]+)</p>\\s*<p class="col-hours mono">(\\d+) hours`));
@@ -39,7 +44,7 @@ test('the pricing guide adds up: collections, hours and add-ons agree with the p
   for (const [size, price] of Object.entries(prices.albums)) {
     assert.match(page, new RegExp(`value="${size}">[\\s\\S]*?<span class="opt-meta">\\${money(price)}</span>`), `${size} in album`);
   }
-  assert.match(page, /Six hours is priced in your proposal\. Seven hours is \$4,500, then \$500 for each extra hour, up to twelve hours in all\./);
+  assert.match(page, /Seven hours cost \$4,000, then \$500 for each extra hour up to twelve\./);
 
   // From eight hours a second photographer can be added for $1,000. The collections are priced without one.
   assert.equal(prices.secondFromHours, 8);
@@ -90,6 +95,9 @@ test('the pricing guide letter posts what the inquiry endpoint expects, with the
   assert.equal((form.match(/<p class="guest">/g) || []).length, 2);
   assert.match(form, /<p class="personal" hidden>We&rsquo;re <span id="personalNames"><\/span>\.<\/p>/);
   assert.match(script, /fetch\('\/api\/guide\/' \+ forCode/);
+  assert.match(page, /id="guideUnavailable" role="alert" hidden/);
+  assert.match(script, /if \(!couple\) return unavailable\(\)/);
+  assert.match(script, /\.catch\(unavailable\)/);
   assert.match(page, /<meta name="referrer" content="strict-origin-when-cross-origin">/);
 });
 

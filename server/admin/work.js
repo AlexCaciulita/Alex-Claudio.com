@@ -270,6 +270,19 @@ function workMethods({ use, timeZone }) {
           text: waiting === 0 ? 'Wrote today. Waiting for your reply.' : `Waiting for your reply for ${waiting} day${waiting === 1 ? '' : 's'}.`
         });
       }
+      // A reminder for the studio only. No email, status change or task is created.
+      for (const row of db.prepare(`SELECT id, names, email, updated_at FROM inquiries i
+          WHERE status = 'replied' AND (wedding_date IS NULL OR wedding_date >= ?)
+          AND NOT EXISTS (SELECT 1 FROM inquiries b WHERE b.status = 'booked' AND b.wedding_date = i.wedding_date)
+          AND updated_at >= ? ORDER BY updated_at LIMIT 100`).all(day, addDays(day, -8))) {
+        const age = daysBetween(localDay(timeZone, new Date(row.updated_at)), day);
+        if (age !== 2 && age !== 7) continue;
+        needs.push({
+          kind: 'followup', inquiry_id: String(row.id), names: nameOf(row), days: age,
+          text: age === 2 ? 'Check for a reply before following up. Offer one useful detail or a specific time.'
+            : 'One week since the last update. Check other channels before a final follow-up. Skip declined inquiries.'
+        });
+      }
       for (const row of db.prepare(`SELECT i.id, i.names, i.email, i.wedding_date, b.names AS booked_names, b.email AS booked_email
           FROM inquiries i JOIN inquiries b ON b.wedding_date = i.wedding_date AND b.status = 'booked' AND b.id <> i.id
           WHERE i.status IN ('new', 'replied') AND i.wedding_date >= ? ORDER BY i.wedding_date LIMIT 20`).all(day)) {

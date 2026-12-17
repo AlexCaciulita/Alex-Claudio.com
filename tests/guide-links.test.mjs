@@ -4,6 +4,7 @@ import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
+import { DatabaseSync } from 'node:sqlite';
 
 const require = createRequire(import.meta.url);
 const { createApp } = require('../server');
@@ -40,8 +41,7 @@ async function signIn(origin) {
 
 test('the server prices every package the way the guide page does', () => {
   // The page's own formula: hours, then the second photographer, engagement session and album.
-    // Six hours has no price, so a six-hour package has no total.
-  const pageTotal = ({ hours, session, album, second }) => hours < P.pricedFromHours ? null : P.pricedFrom + (hours - P.pricedFromHours) * P.perHour
+  const pageTotal = ({ hours, session, album, second }) => (hours < P.pricedFromHours ? P.sixHours : P.pricedFrom + (hours - P.pricedFromHours) * P.perHour)
     + (hours >= P.secondFromHours && second ? P.secondPhotographer : 0)
     + (session ? P.session : 0) + (album ? P.albums[album] : 0);
   for (let hours = P.baseHours; hours <= P.maxHours; hours += 1) {
@@ -59,9 +59,9 @@ test('the server prices every package the way the guide page does', () => {
   assert.equal(pricePackage(readChoice({ hours: 8, album: '10' }).choice).collection, 'Signature');
   assert.equal(pricePackage(readChoice({ hours: 10, session: true, album: '12' }).choice).collection, 'Heirloom');
   assert.equal(pricePackage(readChoice({ hours: 8, album: '10', second: true }).choice).collection, '');
-  assert.equal(pricePackage(readChoice({ hours: 8, album: '10', second: true }).choice).total, 6700);
-  assert.equal(pricePackage(readChoice({ hours: 10, session: true, album: '12', second: true }).choice).total, 8500);
-  assert.equal(pricePackage(readChoice({ hours: 7, second: true }).choice).total, 4500, 'no second photographer under eight hours');
+  assert.equal(pricePackage(readChoice({ hours: 8, album: '10', second: true }).choice).total, 6200);
+  assert.equal(pricePackage(readChoice({ hours: 10, session: true, album: '12', second: true }).choice).total, 8000);
+  assert.equal(pricePackage(readChoice({ hours: 7, second: true }).choice).total, 4000, 'no second photographer under eight hours');
 
   for (const bad of [{}, { hours: 5 }, { hours: 13 }, { hours: 8.5 }, { hours: 8, album: '16' }, { hours: 8, session: 'yes' }, [8]]) {
     assert.ok(readChoice(bad).error, JSON.stringify(bad));
@@ -73,16 +73,15 @@ test('the server prices every package the way the guide page does', () => {
 test('more coverage or another extra always costs more, whatever the starting package', () => {
   // Every package the guide can build, then every pair where one gives at least as much as the other.
   const rank = { '': 0, ...Object.fromEntries(Object.keys(P.albums).map((size, index) => [size, index + 1])) };
-  // Six hours has no price on the page, so only packages from seven hours are compared.
   const all = [];
-  for (let hours = P.pricedFromHours; hours <= P.maxHours; hours += 1) {
+  for (let hours = P.baseHours; hours <= P.maxHours; hours += 1) {
     for (const second of hours >= P.secondFromHours ? [false, true] : [false]) {
       for (const session of [false, true]) {
         for (const album of Object.keys(rank)) all.push({ hours, second, session, album, total: pricePackage(readChoice({ hours, second, session, album }).choice).total });
       }
     }
   }
-  assert.equal(all.length, 66);
+  assert.equal(all.length, 72);
   const overlaps = [];
   for (const a of all) {
     for (const b of all) {
@@ -117,7 +116,7 @@ test('a couple’s guide link sends their package to the inquiry they already se
       const lookup = async (value) => fetch(`${origin}/api/guide/${value}`);
       const couple = await lookup(code);
       assert.equal(couple.headers.get('cache-control'), 'no-store');
-      const plain = { names: 'Sam and Riley', date: 'June 5, 2027', location: 'Woodinville', note: '', start: '', prices: null, heldUntil: '', expired: false };
+      const plain = { names: 'Sam and Riley', date: 'June 5, 2027', location: 'Woodinville', note: '', start: '', prices: usualPrices(), heldUntil: '', expired: false };
       assert.deepEqual(await couple.json(), { ...plain, sent: false });
       assert.equal((await lookup('A'.repeat(24))).status, 404);
       assert.equal((await lookup('not-a-code')).status, 404);
@@ -127,14 +126,14 @@ test('a couple’s guide link sends their package to the inquiry they already se
       });
       const sent = await send({ hours: 8, album: '10', session: false, second: false, notes: 'Rehearsal dinner too', window: '1 to 9 pm', total: 1 });
       assert.equal(sent.status, 200);
-      assert.deepEqual(await sent.json(), { ok: true, total: 5700, collection: 'Signature' });
+      assert.deepEqual(await sent.json(), { ok: true, total: 5200, collection: 'Signature' });
 
       let found = await store.getInquiry(id);
       assert.equal(found.inquiry.names, 'Sam and Riley');
       assert.equal(found.inquiry.message, 'Hi Alex!', 'their first letter is kept');
       assert.equal(found.inquiry.hours, 'eight hours');
-      assert.equal(found.inquiry.price, 5700, 'the agreed price follows the package, not the browser');
-      assert.match(found.inquiry.fields.package, /^Wedding day, 8 hours: \$5,000\n10 × 10 in leather album: \$700\nEstimated total: \$5,700 \(the Signature collection\)\nCoverage window: 1 to 9 pm\n\nAnything else: Rehearsal dinner too$/);
+      assert.equal(found.inquiry.price, 5200, 'the agreed price follows the package, not the browser');
+      assert.match(found.inquiry.fields.package, /^Wedding day, 8 hours: \$4,500\n10 × 10 in leather album: \$700\nEstimated total: \$5,200 \(the Signature collection\)\nCoverage window: 1 to 9 pm\n\nAnything else: Rehearsal dinner too$/);
       assert.match(found.notes[0].body, /^Sent a package from the pricing guide\.\n/);
       assert.ok(found.guide.sent_at);
       assert.deepEqual(await (await lookup(code)).json(), { ...plain, sent: true });
@@ -142,22 +141,22 @@ test('a couple’s guide link sends their package to the inquiry they already se
       // A changed package replaces the last one, and the price follows it while Alex hasn't set one by hand.
       assert.equal((await send({ hours: 10, session: true, album: '12', second: true })).status, 200);
       found = await store.getInquiry(id);
-      assert.equal(found.inquiry.price, 8500);
+      assert.equal(found.inquiry.price, 8000);
       assert.equal(found.inquiry.hours, 'ten hours');
       assert.match(found.inquiry.fields.package, /Second photographer: \$1,000/);
       assert.equal(found.notes.length, 2);
 
-      // Six hours has no price: the agreed price that followed the last package is cleared, and the next fills it.
+      // The six-hour package now has its own price even without custom terms.
       const six = await send({ hours: 6 });
       assert.equal(six.status, 200);
-      assert.deepEqual(await six.json(), { ok: true, total: null, collection: 'Essential' });
+      assert.deepEqual(await six.json(), { ok: true, total: 3500, collection: 'Essential' });
       found = await store.getInquiry(id);
-      assert.equal(found.inquiry.price, null);
+      assert.equal(found.inquiry.price, 3500);
       assert.equal(found.inquiry.hours, 'six hours');
-      assert.match(found.inquiry.fields.package, /^Wedding day, 6 hours: in the proposal\nEstimated total: in the proposal \(the Essential collection\)$/);
+      assert.match(found.inquiry.fields.package, /^Wedding day, 6 hours: \$3,500\nEstimated total: \$3,500 \(the Essential collection\)$/);
       assert.doesNotMatch(found.inquiry.fields.package, /4,000|\$0/);
       assert.equal((await send({ hours: 10, session: true, album: '12', second: true })).status, 200);
-      assert.equal((await store.getInquiry(id)).inquiry.price, 8500, 'the next priced package sets the price again');
+      assert.equal((await store.getInquiry(id)).inquiry.price, 8000, 'the next priced package sets the price again');
 
       await store.updateInquiry(id, { price: 6000 });
       assert.equal((await send({ hours: 6 })).status, 200);
@@ -165,7 +164,7 @@ test('a couple’s guide link sends their package to the inquiry they already se
       assert.equal((await send({ hours: 8 })).status, 200);
       found = await store.getInquiry(id);
       assert.equal(found.inquiry.price, 6000, 'a price set by hand stays');
-      assert.match(found.inquiry.fields.package, /Estimated total: \$5,000/);
+      assert.match(found.inquiry.fields.package, /Estimated total: \$4,500/);
 
       const refused = await send({ hours: 20 });
       assert.equal(refused.status, 400);
@@ -181,8 +180,7 @@ test('a couple’s guide link sends their package to the inquiry they already se
 
 test('a couple’s own prices are checked whole dollar by whole dollar', () => {
   const usual = usualPrices();
-  // Six hours has no usual price: it's priced in the proposal unless a couple gets a six-hour price of their own.
-  assert.deepEqual(usual, { sixHours: null, sevenHours: P.pricedFrom, perHour: P.perHour, secondPhotographer: P.secondPhotographer, session: P.session, album10: P.albums['10'], album12: P.albums['12'] });
+  assert.deepEqual(usual, { sixHours: 3500, sevenHours: P.pricedFrom, perHour: P.perHour, secondPhotographer: P.secondPhotographer, session: P.session, album10: P.albums['10'], album12: P.albums['12'] });
   assert.deepEqual(readPrices({ ...usual, sevenHours: '4,000', session: 0 }).prices, { ...usual, sevenHours: 4000, session: 0 });
   assert.equal(readPrices({ ...usual, sixHours: '' }).prices.sixHours, null);
   assert.equal(readPrices({ ...usual, sixHours: '$3,800' }).prices.sixHours, 3800);
@@ -202,7 +200,7 @@ test('Alex makes a pricing link with a couple’s names, date, note and own pric
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'guide-links-'));
   const store = createStore({ RAILWAY_VOLUME_MOUNT_PATH: dir });
   const held = new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10);
-  const own = { sixHours: 3500, sevenHours: 4000, perHour: 400, secondPhotographer: 800, session: 0, album10: 700, album12: 900 };
+  const own = { sixHours: 3750, sevenHours: 4000, perHour: 400, secondPhotographer: 800, session: 0, album10: 700, album12: 900 };
   try {
     await store.ready();
     await withSite({ env: { ADMIN_PASSWORD: PASSWORD }, store }, async (origin) => {
@@ -244,9 +242,9 @@ test('Alex makes a pricing link with a couple’s names, date, note and own pric
       const sent = await send({ hours: 8, album: '10', session: true, total: 1 });
       assert.deepEqual(await sent.json(), { ok: true, total: 4000 + 400 + 700, collection: '' });
       assert.match((await store.getInquiry(id)).inquiry.fields.package, /Engagement session: included/);
-      // Their own six-hour price gives six hours a total, where the usual guide prices it in the proposal.
-      assert.deepEqual(await (await send({ hours: 6 })).json(), { ok: true, total: 3500, collection: 'Essential' });
-      assert.equal((await store.getInquiry(id)).inquiry.price, 3500);
+      // Their own six-hour price wins over the public guide.
+      assert.deepEqual(await (await send({ hours: 6 })).json(), { ok: true, total: 3750, collection: 'Essential' });
+      assert.equal((await store.getInquiry(id)).inquiry.price, 3750);
 
       // After the held date their guide is back on the usual prices.
       const changed = await studio(`/inquiries/${id}/guide-link`, 'PUT', { ...body, couple: { names: 'Jo & Max' }, held_until: '2020-01-01' });
@@ -255,7 +253,7 @@ test('Alex makes a pricing link with a couple’s names, date, note and own pric
       assert.equal(expired.prices, null);
       assert.equal(expired.expired, true);
       assert.equal(expired.heldUntil, 'January 1, 2020');
-      assert.deepEqual(await (await send({ hours: 8, album: '10' })).json(), { ok: true, total: 5700, collection: 'Signature' });
+      assert.deepEqual(await (await send({ hours: 8, album: '10' })).json(), { ok: true, total: 5200, collection: 'Signature' });
 
       for (const [bad, message] of [
         [{ ...body, prices: { ...own, sevenHours: 50 } }, /at least \$100/],
@@ -273,6 +271,32 @@ test('Alex makes a pricing link with a couple’s names, date, note and own pric
       assert.equal(nobody.status, 400);
       assert.equal((await store.listInquiries()).length, 1);
     });
+  } finally {
+    await store.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a pre-snapshot personal link keeps the earlier rates until explicitly changed', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'guide-legacy-'));
+  const file = path.join(dir, 'studio.sqlite');
+  const store = createStore({ STUDIO_DB_PATH: file });
+  try {
+    await store.ready();
+    const { id } = await store.createInquiry({ names: 'Legacy couple' });
+    const old = 'z'.repeat(24);
+    const db = new DatabaseSync(file);
+    try {
+      db.prepare('INSERT INTO guide_links (code, inquiry_id) VALUES (?, ?)').run(old, Number(id));
+    } finally { db.close(); }
+    assert.equal((await store.guideLink(id)).code, old);
+    const details = await store.guideLinkDetails(id);
+    const { prices } = await store.guideCouple(old);
+    assert.deepEqual(details.prices, prices);
+    assert.equal(pricePackage(P.collections.essential, prices).total, null);
+    assert.equal(pricePackage(P.collections.signature, prices).total, 5700);
+    assert.equal(pricePackage(P.collections.heirloom, prices).total, 7500);
+    assert.equal(pricePackage(P.collections.signature).total, 5200);
   } finally {
     await store.close();
     fs.rmSync(dir, { recursive: true, force: true });

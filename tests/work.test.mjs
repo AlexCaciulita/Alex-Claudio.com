@@ -222,3 +222,20 @@ test('the dashboard moves couples between stages and manages tasks through the A
     await store.close();
   }
 });
+
+test('follow-up checks appear only for eligible open leads on day two and seven', async () => {
+  await withStore(async (store, dir) => {
+    const db = new DatabaseSync(path.join(dir, 'studio.sqlite'));
+    try {
+      for (const [name, status, age, offset] of [['First','replied',2,20], ['Last','replied',7,30],
+        ['Wait','replied',1,10], ['Past','replied',2,-3], ['Closed','not_booked',2,55],
+        ['Clash','replied',7,40], ['Booked','booked',7,40]]) {
+        const id = await store.insertInquiry('contact', { names: name });
+        await store.updateInquiry(id, { status, wedding_date: inDays(offset) });
+        db.prepare('UPDATE inquiries SET updated_at = ? WHERE id = ?').run(inDays(-age)+'T18:00:00.000Z',id);
+      }
+      const items = (await store.today()).needs.filter(n => n.kind === 'followup');
+      assert.deepEqual(items.map(n => n.names).sort(), ['First', 'Last']);
+    } finally { db.close(); }
+  });
+});

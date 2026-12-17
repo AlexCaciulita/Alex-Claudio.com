@@ -5,7 +5,7 @@ const path = require('path');
 const lab = __dirname;
 const fonts = JSON.parse(fs.readFileSync(path.join(lab, 'fonts.json'), 'utf8'));
 const html = fs.readFileSync(path.join(lab, 'the-day.html'), 'utf8');
-const css = fs.readFileSync(path.join(lab, 'the-day.css'), 'utf8');
+const css = ['the-day.css', 'booking.css'].map((file) => fs.readFileSync(path.join(lab, file), 'utf8')).join('\n');
 const js = fs.readFileSync(path.join(lab, 'the-day.js'), 'utf8');
 const outFile = process.argv[2];
 

@@ -4,7 +4,7 @@
 // Two hidden fields that people never see or fill in; a bot filling every box fills them.
 const TRAP_FIELDS = ['company', 'website'];
 // The page's own script adds how long the page was open (milliseconds) as `t` when it sends the letter.
-// Nobody writes their names, date and email in under three seconds.
+// The contact forms wait out this window so visitors using autofill are not silently dropped.
 const MIN_OPEN_MS = 3000;
 // Names and a wedding date never hold a link; the bots that hit the form put one in every box.
 const LINK = /https?:\/\/|\bwww\.|share\.google/i;
