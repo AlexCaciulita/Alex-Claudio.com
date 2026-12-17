@@ -1,6 +1,6 @@
 // Builds the Journal of the design study: the-day/journal/index.html and one page per article.
 // Article text comes from GitHub main (journal-src/*.html); the hours article is updated for
-// "weddings start at $4,000" pricing. Shares styles and the handwriting engine with the homepage.
+// current coverage, without a starting price. Shares styles and the handwriting engine with the homepage.
 const fs = require('fs');
 const path = require('path');
 
@@ -47,14 +47,14 @@ function mustReplace(s, from, to, label) {
 }
 function fixHours(s) {
   s = mustReplace(s, '<p>Our collections include six, eight, or ten consecutive hours, with both of us photographing throughout the booked coverage.</p>',
-    '<p>I book coverage in consecutive hours and photograph the whole time myself. Weddings start at $4,000, and your proposal is built around the hours you choose.</p>', 'intro');
+    '<p>I book coverage in consecutive hours and photograph the whole time myself. Six hours cost $3,500, eight hours cost $4,500 and ten hours cost $5,500. <a href="../../pricing/">Compare the coverage windows</a> or send me your ceremony time for a recommendation.</p>', 'intro');
   s = mustReplace(s, 'Check what the collection includes', 'Check what&rsquo;s included', 'part 2 title');
   s = mustReplace(s, 'Compare hours, albums, and sessions', 'What every wedding includes', 'section 6 title');
   const a = s.indexOf('<section class="article-section" id="section-6">');
   const b = s.indexOf('<section class="article-section" id="section-7">');
   if (a < 0 || b <= a) throw new Error('content fix did not match: section 6 body');
   const section6 = '<section class="article-section" id="section-6"><h3>What every wedding includes</h3>\n' +
-    '<p>Weddings start at $4,000. That includes me for every hour you book, a consultation and timeline planning before the day, every photograph edited by me in high resolution, and a private online gallery with downloads and personal printing rights.</p>\n' +
+    '<p>Every wedding includes me for every hour you book, a consultation and timeline planning before the day, all photographs carefully edited in high resolution, and a private online gallery with downloads and personal printing rights.</p>\n' +
     '<p><a href="../../blog/seattle-engagement-photos/">Engagement sessions</a>, extra hours and custom-designed leather albums can be added. Your proposal sets out the coverage, tax, travel and any additions before you book, so you can check it against the moments you marked in Part 1.</p>\n</section>\n';
   return s.slice(0, a) + section6 + s.slice(b);
 }
@@ -326,12 +326,12 @@ ${chrome('../', '')}
       <p class="dek" data-rise style="--d:420ms">This website collects what you choose to send us and anonymous counts of the pages people visit. It sets no cookies and runs no advertising trackers.</p>
     </header>
     <div class="p-body">
-      <p class="mono p-date">Last updated <time datetime="2026-10-15">October 15, 2026</time></p>
+      <p class="mono p-date">Last updated <time datetime="2026-12-17">December 17, 2026</time></p>
       <div class="copy">
 <section class="sec" id="inquiries"><span class="n" aria-hidden="true">01</span><h2>When you write to us</h2>
-<p>Our letter form and event sign-up form send us what you type: your names, email address, wedding date, place, the coverage you have in mind, your message and, on the sign-up form, a phone number and how you found us.</p>
+<p>Our inquiry forms send us your names, email address, wedding or event date, location, coverage preferences and any message or gallery request. The sign-up form can also include your phone number. You can tell us how you found us. On the homepage a tagged link can suggest a source, which you can change or clear before sending.</p>
 <p>The website passes your letter to us by email through Resend and keeps a copy in our private studio records, a database hosted with Railway that only we can sign in to. It also adds your name, email address and, where you gave them, phone number and how you found us to a private Google Sheet we use to keep track of inquiries.</p>
-<p>We use what you send only to reply to you and to plan and photograph your wedding. Writing to us does not sign you up for any mailing list. We keep your letter, and the notes we make while we plan with you, only for as long as we need them for your wedding and our records.</p>
+<p>We use these details to reply to you, plan and photograph your wedding or event, and understand how clients found us. Writing to us does not sign you up for any mailing list. We keep your inquiry and planning notes only for as long as we need them for your event and our records.</p>
 </section>
 <section class="sec" id="tracking"><span class="n" aria-hidden="true">02</span><h2>No cookies or advertising trackers</h2>
 <p>This website sets no cookies for visitors; the only cookies it ever sets are for signing in to our own private studio page. It runs no advertising pixels, session recordings or third-party tracking scripts, so there is nothing to accept or decline.</p>

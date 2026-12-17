@@ -7,10 +7,17 @@ const os = require('node:os');
 const path = require('node:path');
 const { ANALYTICS_MIGRATION, analyticsMethods } = require('./analytics');
 const { isValidIsoDate, parseWeddingDate } = require('./dates');
+const { readPrices, usualPrices } = require('../guide');
+const { migrateAssistant, assistantMethods } = require('./assistant-store');
+const { migrateProject, projectMethods } = require('./project');
+const { migrateContracts, contractMethods } = require('./contracts');
+const { migratePortal, portalMethods } = require('./portal');
+const { migrateReminders, reminderMethods } = require('./reminders');
+const { migrateWork, workMethods, syncTasks, logActivity, describeChange, stageOf, parseTags } = require('./work');
 
 const STATUSES = ['new', 'replied', 'booked', 'not_booked'];
 const TEXT_LIMITS = { names: 300, email: 300, phone: 100, event_date: 200, location: 300, hours: 300, care: 1000, message: 5000, source: 300 };
-const SUBMISSION_HIDDEN = new Set(['company', 'form-name', 'bot-field']);
+const SUBMISSION_HIDDEN = new Set(['company', 'website', 't', 'cf-turnstile-response', 'form-name', 'bot-field']);
 const HIDDEN_COLUMN = /password|passwd|passcode|pwd|(^|_)pass($|_)|hash|digest|secret|token|salt|api_?key|private_?key|credential|(^|_)(otp|totp|mfa)($|_)|session_?(id|key|token|data)|^(sid|sess)$|cookie|cvv|cvc|card_?num/i;
 const HIDDEN_TABLES = new Set(['sessions', 'session']);
 const ORDER_COLUMNS = ['created_at', 'createdat', 'created', 'submitted_at', 'inserted_at', 'received_at', 'occurred_at', 'attempted_at', 'applied_at', 'inserted', 'timestamp', 'date', 'updated_at'];
@@ -19,9 +26,9 @@ const BACKUPS_KEPT = 30;
 const BACKUP_FILE = /^studio-\d{4}-\d{2}-\d{2}\.sqlite$/;
 const EARLIER = 'earlier-dashboard';
 const NOW = "strftime('%Y-%m-%dT%H:%M:%fZ', 'now')";
-const INQUIRY_COLUMNS = 'i.id, i.created_at, i.updated_at, i.form_name, i.names, i.email, i.phone, i.event_date, i.wedding_date, i.location, i.hours, i.care, i.message, i.source, i.status, i.price_cents, i.paid_cents';
+const INQUIRY_COLUMNS = 'i.id, i.created_at, i.updated_at, i.form_name, i.names, i.email, i.phone, i.event_date, i.wedding_date, i.location, i.hours, i.care, i.message, i.source, i.status, i.progress, i.tags, i.gallery_slug, i.price_cents, i.paid_cents';
 const COLUMN_FOR = { price: 'price_cents', paid: 'paid_cents' };
-const WRITABLE = new Set(['names', 'email', 'phone', 'event_date', 'wedding_date', 'location', 'hours', 'care', 'message', 'source', 'status', 'price', 'paid']);
+const WRITABLE = new Set(['names', 'email', 'phone', 'event_date', 'wedding_date', 'location', 'hours', 'care', 'message', 'source', 'status', 'progress', 'tags', 'price', 'paid']);
 
 const MIGRATION = `
 CREATE TABLE IF NOT EXISTS inquiries (
@@ -53,6 +60,13 @@ CREATE TABLE IF NOT EXISTS notes (
   body TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS notes_inquiry_idx ON notes (inquiry_id, created_at);
+CREATE TABLE IF NOT EXISTS guide_links (
+  code TEXT PRIMARY KEY,
+  inquiry_id INTEGER NOT NULL UNIQUE REFERENCES inquiries(id) ON DELETE CASCADE,
+  created_at TEXT NOT NULL DEFAULT (${NOW}),
+  sent_at TEXT,
+  total_cents INTEGER
+);
 CREATE TABLE IF NOT EXISTS secrets (
   name TEXT PRIMARY KEY,
   value BLOB NOT NULL,
@@ -66,6 +80,31 @@ CREATE TABLE IF NOT EXISTS imports (
   PRIMARY KEY (source, legacy_id)
 );
 `;
+
+// A guide link's own details, added later: the couple's prices (JSON, whole dollars), a note shown on their guide,
+// the collection it opens on, the last day the prices are held, and when the couple first opened it.
+const GUIDE_LINK_COLUMNS = {
+  prices: 'TEXT', note: "TEXT NOT NULL DEFAULT ''", start: "TEXT NOT NULL DEFAULT ''",
+  held_until: "TEXT CHECK (held_until IS NULL OR held_until GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]')",
+  opened_at: 'TEXT', updated_at: 'TEXT'
+};
+function migrateGuideLinks(db) {
+  const have = new Set(db.prepare('PRAGMA table_info(guide_links)').all().map((column) => column.name));
+  for (const [name, type] of Object.entries(GUIDE_LINK_COLUMNS)) if (!have.has(name)) db.exec(`ALTER TABLE guide_links ADD COLUMN ${name} ${type}`);
+}
+
+// Earlier automatic links did not save a rate sheet. Keep their original terms without rewriting rows.
+const parsePrices = (value) => {
+  if (value === null) return { sixHours: null, sevenHours: 4500, perHour: 500, secondPhotographer: 1000, session: 600, album10: 700, album12: 900 };
+  // Checked again on the way out, so a saved set that no longer fits the price list falls back to the usual prices.
+  try { return readPrices(JSON.parse(value)).prices || null; } catch (error) { return null; }
+};
+const mapGuideLink = (row) => (row ? {
+  code: row.code, created_at: row.created_at, sent_at: row.sent_at || null, opened_at: row.opened_at || null,
+  prices: parsePrices(row.prices), note: row.note || '', start: row.start || '', held_until: row.held_until || null
+} : null);
+// "2027-06-05" -> "June 5, 2027".
+const longDay = (iso) => new Date(`${iso}T12:00:00Z`).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
 
 const quoteIdent = (name) => `"${String(name).replace(/"/g, '""')}"`;
 const toCents = (dollars) => (dollars === null || dollars === undefined ? null : Math.round(Number(dollars) * 100));
@@ -93,8 +132,8 @@ function cell(value) {
 
 function mapInquiry(row, withFields = false) {
   if (!row) return null;
-  const { price_cents: price, paid_cents: paid, fields, note_count: notes, ...rest } = row;
-  const inquiry = { ...rest, id: String(row.id), price: toDollars(price), paid: toDollars(paid) };
+  const { price_cents: price, paid_cents: paid, fields, note_count: notes, tags, ...rest } = row;
+  const inquiry = { ...rest, id: String(row.id), stage: stageOf(row.status, row.progress), tags: parseTags(tags), price: toDollars(price), paid: toDollars(paid) };
   if (notes !== undefined) inquiry.note_count = Number(notes);
   if (withFields) {
     try { inquiry.fields = JSON.parse(fields || '{}'); } catch (error) { inquiry.fields = {}; }
@@ -190,7 +229,14 @@ function createStore(env = process.env, sqlite) {
     try {
       handle.exec('PRAGMA busy_timeout = 5000; PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL;');
       handle.exec(MIGRATION);
+      migrateGuideLinks(handle);
       handle.exec(ANALYTICS_MIGRATION);
+      migrateWork(handle);
+      migrateProject(handle);
+      migrateContracts(handle);
+      migratePortal(handle);
+      migrateReminders(handle);
+      migrateAssistant(handle);
     } catch (error) {
       handle.close();
       throw error;
@@ -305,6 +351,7 @@ function createStore(env = process.env, sqlite) {
           console.error('Copying from the earlier dashboard failed:', safeMessage(error));
         }
         try { backupToday(); } catch (error) { console.error('The daily backup failed:', safeMessage(error)); }
+        store.syncAllTasks().catch((error) => console.error('Making wedding tasks failed:', safeMessage(error)));
         store.pruneAnalytics().catch((error) => console.error('Clearing old visits failed:', safeMessage(error)));
         if (!timer) {
           timer = setInterval(() => {
@@ -371,7 +418,12 @@ function createStore(env = process.env, sqlite) {
         text(data.location, TEXT_LIMITS.location), text(data.hours, TEXT_LIMITS.hours), text(data.care, TEXT_LIMITS.care),
         text(data.message, TEXT_LIMITS.message), text(data.source || data.referral, TEXT_LIMITS.source), JSON.stringify(fields)
       );
-      return String(result.lastInsertRowid);
+      const id = String(result.lastInsertRowid);
+      logActivity(target, {
+        inquiryId: id, actor: 'website', kind: 'inquiry',
+        summary: formName === 'wedding-show-lead' ? `${names || 'A couple'} signed up at a wedding show` : `New inquiry from ${names || text(data.email, TEXT_LIMITS.email) || 'a couple'}`
+      });
+      return id;
     }),
 
     listInquiries: ({ q = '', status = '' } = {}) => use((target) => {
@@ -395,39 +447,151 @@ function createStore(env = process.env, sqlite) {
          LIMIT 500`).all(...params).map((row) => mapInquiry(row));
     }),
 
-    getInquiry: (id) => use((target) => {
+    getInquiry: (id) => use(async (target) => {
       const row = target.prepare(`SELECT ${INQUIRY_COLUMNS}, i.fields FROM inquiries i WHERE i.id = ?`).get(Number(id));
       if (!row) return null;
       const notes = target.prepare('SELECT id, created_at, body FROM notes WHERE inquiry_id = ? ORDER BY created_at DESC, id DESC').all(Number(id));
-      return { inquiry: mapInquiry(row, true), notes: notes.map(mapNote) };
+      const guide = target.prepare('SELECT code, sent_at FROM guide_links WHERE inquiry_id = ?').get(Number(id));
+      return {
+        inquiry: mapInquiry(row, true), notes: notes.map(mapNote), guide: guide ? { code: guide.code, sent_at: guide.sent_at || null } : null,
+        tasks: await store.tasksFor(id), activity: await store.activityFor(id)
+      };
     }),
 
-    createInquiry: (fields) => use(async (target) => {
+    // The couple's own link to the pricing guide, made the first time it's asked for. The code is its only key.
+    guideLink: (inquiryId) => use((target) => {
+      if (!target.prepare('SELECT id FROM inquiries WHERE id = ?').get(Number(inquiryId))) return null;
+      // Store today's rates once. Reopening a link must never reprice it.
+      target.prepare('INSERT OR IGNORE INTO guide_links (code, inquiry_id, prices) VALUES (?, ?, ?)')
+        .run(crypto.randomBytes(18).toString('base64url'), Number(inquiryId), JSON.stringify(usualPrices()));
+      const row = target.prepare('SELECT code, sent_at FROM guide_links WHERE inquiry_id = ?').get(Number(inquiryId));
+      return { code: row.code, sent_at: row.sent_at || null };
+    }),
+
+    // A couple's guide link with everything set for it, or null when they don't have one yet.
+    guideLinkDetails: (inquiryId) => use((target) => mapGuideLink(target.prepare(
+      'SELECT code, created_at, sent_at, opened_at, prices, note, start, held_until FROM guide_links WHERE inquiry_id = ?').get(Number(inquiryId)))),
+
+    // Sets a couple's guide link: their prices, the note, where it opens and how long the prices are held.
+    // The link is made if they don't have one. Names, email, date and place are kept on the inquiry itself.
+    saveGuideLink: (inquiryId, { prices, note, start, held_until: heldUntil }) => use((target) => {
+      const id = Number(inquiryId);
+      const couple = target.prepare('SELECT names, email FROM inquiries WHERE id = ?').get(id);
+      if (!couple) return null;
+      const had = target.prepare('SELECT code FROM guide_links WHERE inquiry_id = ?').get(id);
+      target.exec('BEGIN');
+      try {
+        target.prepare('INSERT OR IGNORE INTO guide_links (code, inquiry_id) VALUES (?, ?)').run(crypto.randomBytes(18).toString('base64url'), id);
+        target.prepare(`UPDATE guide_links SET prices = ?, note = ?, start = ?, held_until = ?, updated_at = ${NOW} WHERE inquiry_id = ?`)
+          .run(JSON.stringify(prices), note, start, heldUntil, id);
+        logActivity(target, { inquiryId: id, actor: 'you', kind: 'guide', summary: `${had ? 'Changed' : 'Made'} the pricing link for ${couple.names || couple.email || 'a couple'}` });
+        target.exec('COMMIT');
+      } catch (error) {
+        target.exec('ROLLBACK');
+        throw error;
+      }
+      return mapGuideLink(target.prepare('SELECT code, created_at, sent_at, opened_at, prices, note, start, held_until FROM guide_links WHERE inquiry_id = ?').get(id));
+    }),
+
+    // Whose guide link this is, for their copy of the guide: names, date, place, Alex's note, where it opens,
+    // and their prices while they're held. The first real visit is noted (Alex's own previews are not).
+    guideCouple: (code, { opened = false } = {}) => use((target) => {
+      const row = target.prepare(`SELECT i.id, i.names, i.wedding_date, i.event_date, i.location, g.sent_at, g.opened_at, g.prices, g.note, g.start, g.held_until
+        FROM guide_links g JOIN inquiries i ON i.id = g.inquiry_id WHERE g.code = ?`).get(String(code));
+      if (!row) return null;
+      if (opened && !row.opened_at) {
+        target.prepare(`UPDATE guide_links SET opened_at = ${NOW} WHERE code = ? AND opened_at IS NULL`).run(String(code));
+        logActivity(target, { inquiryId: row.id, actor: 'website', kind: 'guide', summary: `${row.names || 'The couple'} opened their pricing guide` });
+      }
+      const expired = Boolean(row.held_until && row.held_until < todayIn(paths.timeZone));
+      return {
+        names: row.names, sent_at: row.sent_at || null,
+        date: row.wedding_date ? longDay(row.wedding_date) : String(row.event_date || '').trim(),
+        location: String(row.location || '').trim(), note: row.note || '', start: row.start || '',
+        prices: expired ? null : parsePrices(row.prices),
+        held_until: row.held_until ? longDay(row.held_until) : '', expired
+      };
+    }),
+
+    // A package sent from a guide link lands on that inquiry: the coverage, the package itself and a note.
+    // The agreed price follows the package unless it was set by hand since the last one.
+    saveGuidePackage: (code, priced) => use((target) => {
+      const row = target.prepare(`SELECT i.id, i.names, i.email, i.price_cents, i.fields, g.total_cents
+        FROM guide_links g JOIN inquiries i ON i.id = g.inquiry_id WHERE g.code = ?`).get(String(code));
+      if (!row) return null;
+      let fields;
+      try { fields = JSON.parse(row.fields || '{}'); } catch (error) { fields = {}; }
+      fields.package = priced.summary;
+      const cents = priced.total === null ? null : Math.round(priced.total * 100);
+      // The agreed price follows the package unless it was set by hand. A proposal-only package has no total, so
+      // it clears a price that only followed an earlier package, and the next priced package fills it again.
+      const setPrice = row.price_cents === null || row.price_cents === row.total_cents;
+      target.exec('BEGIN');
+      try {
+        target.prepare(`UPDATE inquiries SET hours = ?, fields = ?${setPrice ? ', price_cents = ?' : ''}, updated_at = ${NOW} WHERE id = ?`)
+          .run(priced.hoursText, JSON.stringify(fields), ...(setPrice ? [cents] : []), row.id);
+        target.prepare(`UPDATE guide_links SET sent_at = ${NOW}, total_cents = ? WHERE code = ?`).run(cents, String(code));
+        target.prepare('INSERT INTO notes (inquiry_id, body) VALUES (?, ?)').run(row.id, `Sent a package from the pricing guide.\n${priced.summary}`);
+        logActivity(target, { inquiryId: row.id, actor: 'website', kind: 'guide', summary: cents === null
+          ? `${row.names || 'The couple'} sent a package from the pricing guide: ${priced.hoursText}, priced in the proposal`
+          : `${row.names || 'The couple'} sent a ${fmtDollars(cents)} package from the pricing guide` });
+        target.exec('COMMIT');
+      } catch (error) {
+        target.exec('ROLLBACK');
+        throw error;
+      }
+      return { id: String(row.id), names: row.names, email: row.email, priceSet: setPrice };
+    }),
+
+    createInquiry: (fields, actor = 'you') => use(async (target) => {
       const columns = Object.keys(fields).filter((key) => WRITABLE.has(key));
       const values = columns.map((key) => (COLUMN_FOR[key] ? toCents(fields[key]) : fields[key]));
       const result = target.prepare(`INSERT INTO inquiries (form_name${columns.map((key) => `, ${quoteIdent(COLUMN_FOR[key] || key)}`).join('')})
         VALUES ('manual'${columns.map(() => ', ?').join('')})`).run(...values);
-      return (await store.getInquiry(String(result.lastInsertRowid))).inquiry;
+      const id = String(result.lastInsertRowid);
+      syncTasks(target, id, todayIn(paths.timeZone));
+      logActivity(target, { inquiryId: id, actor, kind: 'inquiry', summary: `Added ${fields.names || fields.email || 'a couple'}${actor === 'you' ? ' by hand' : ''}` });
+      return (await store.getInquiry(id)).inquiry;
     }),
 
-    updateInquiry: (id, fields) => use(async (target) => {
+    // Saves the changes, keeps the wedding's tasks in step, and records what changed and what it was before.
+    updateInquiry: (id, fields, actor = 'you') => use(async (target) => {
       const columns = Object.keys(fields).filter((key) => WRITABLE.has(key));
       if (columns.length) {
-        const sets = columns.map((key) => `${quoteIdent(COLUMN_FOR[key] || key)} = ?`);
+        const dbColumns = columns.map((key) => COLUMN_FOR[key] || key);
+        const before = target.prepare(`SELECT ${dbColumns.map(quoteIdent).join(', ')}, status, progress, tags FROM inquiries WHERE id = ?`).get(Number(id));
+        if (!before) return null;
         const values = columns.map((key) => (COLUMN_FOR[key] ? toCents(fields[key]) : fields[key]));
-        const result = target.prepare(`UPDATE inquiries SET ${sets.join(', ')}, updated_at = ${NOW} WHERE id = ?`).run(...values, Number(id));
-        if (!result.changes) return null;
+        const changed = {};
+        const was = {};
+        dbColumns.forEach((column, index) => {
+          if (before[column] !== values[index]) { changed[column] = values[index]; was[column] = before[column]; }
+        });
+        if (Object.keys(changed).length) {
+          const sets = Object.keys(changed).map((column) => `${quoteIdent(column)} = ?`);
+          target.prepare(`UPDATE inquiries SET ${sets.join(', ')}, updated_at = ${NOW} WHERE id = ?`).run(...Object.values(changed), Number(id));
+          syncTasks(target, id, todayIn(paths.timeZone));
+          const summary = describeChange(before, changed);
+          if (summary) logActivity(target, { inquiryId: id, actor, kind: 'change', summary, before: was, after: changed });
+        }
       }
       const found = await store.getInquiry(id);
       return found && found.inquiry;
     }),
 
-    deleteInquiry: (id) => use((target) => target.prepare('DELETE FROM inquiries WHERE id = ?').run(Number(id)).changes > 0),
+    deleteInquiry: (id, actor = 'you') => use((target) => {
+      const row = target.prepare('SELECT names, email FROM inquiries WHERE id = ?').get(Number(id));
+      if (!row) return false;
+      target.prepare('DELETE FROM inquiries WHERE id = ?').run(Number(id));
+      logActivity(target, { actor, kind: 'delete', summary: `Deleted the inquiry from ${row.names || row.email || 'a couple'}` });
+      return true;
+    }),
 
-    addNote: (inquiryId, body) => use((target) => {
+    addNote: (inquiryId, body, actor = 'you') => use((target) => {
       const row = target.prepare(`INSERT INTO notes (inquiry_id, body)
           SELECT id, ? FROM inquiries WHERE id = ?
           RETURNING id, created_at, body`).get(body, Number(inquiryId));
+      if (row) logActivity(target, { inquiryId, actor, kind: 'note', summary: `Note: ${body.length > 120 ? `${body.slice(0, 117)}...` : body}`, after: { note: row.id } });
       return row ? mapNote(row) : null;
     }),
 
@@ -452,10 +616,10 @@ function createStore(env = process.env, sqlite) {
       };
     }),
 
-    calendar: (from, to) => use((target) => target.prepare(`SELECT id, names, email, wedding_date, status, location, hours
+    calendar: (from, to) => use((target) => target.prepare(`SELECT id, names, email, wedding_date, status, progress, location, hours
          FROM inquiries
         WHERE wedding_date BETWEEN ? AND ? AND status <> 'not_booked'
-        ORDER BY wedding_date, names`).all(from, to).map((row) => ({ ...row, id: String(row.id) }))),
+        ORDER BY wedding_date, names`).all(from, to).map((row) => ({ ...row, id: String(row.id), stage: stageOf(row.status, row.progress) }))),
 
     legacyTables: async () => {
       const old = openEarlier();
@@ -502,6 +666,12 @@ function createStore(env = process.env, sqlite) {
     backupToday: () => use(() => backupToday()),
 
     ...analyticsMethods({ use, timeZone: paths.timeZone }),
+    ...workMethods({ use, timeZone: paths.timeZone }),
+    ...assistantMethods({ use, timeZone: paths.timeZone }),
+    ...projectMethods({ use, timeZone: paths.timeZone }),
+    ...contractMethods({ use }),
+    ...portalMethods({ use, timeZone: paths.timeZone }),
+    ...reminderMethods({ use, timeZone: paths.timeZone }),
 
     close: async () => {
       if (timer) clearInterval(timer);

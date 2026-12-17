@@ -375,7 +375,7 @@ test('letters from the website are saved to the studio database', async () => {
   await withSite({ env: {}, store }, async (origin) => {
     const letter = new URLSearchParams({
       'form-name': 'contact', company: '', names: 'Maria and Dan', event_date: 'Saturday, August 7, 2027', location: 'Orcas Island',
-      email: 'maria@example.com', hours: 'eight hours', care: 'The quiet bit after the ceremony'
+      email: 'maria@example.com', hours: 'eight hours', care: 'The quiet bit after the ceremony', t: '41000'
     });
     const response = await fetch(`${origin}/api/submissions`, { method: 'POST', headers: FORM, body: letter.toString() });
     assert.equal(response.status, 200);

@@ -24,7 +24,9 @@ test('marketing copy describes Alex as a solo photographer, not a team', () => {
     assert.match(home, new RegExp(`/assets/responsive/${name}-400\\.webp`), name);
   }
   for (const path of publicPages.filter((path) => path !== 'AlexClaudioVentures/index.html')) {
-    assert.doesNotMatch(read(path), teamLabels, path);
+    const copy = read(path);
+    const excluded = 'add a second photographer for $1,000 with eight hours or more';
+    assert.doesNotMatch(path === 'index.html' ? copy.replace(excluded, '') : copy, teamLabels, path);
   }
   for (const path of ['portfolio/index.html', 'links/index.html', 'lead/index.html']) {
     assert.match(read(path), /wedding photograph(?:er|y)/i, path);
@@ -37,9 +39,11 @@ test('marketing copy describes Alex as a solo photographer, not a team', () => {
 });
 
 test('pages agree on price, coverage, reply time and editing', () => {
-  assert.match(home, /Weddings start at\s*<\/p>\s*<p class="price-big">\$4,000<\/p>/);
+  assert.match(home, /six hours of your wedding for \$3,500/i);
+  assert.doesNotMatch(home, /price your proposal around it/i);
+  assert.match(home, /<p class="mono">Every wedding includes<\/p>/);
   assert.match(home, /<li>The photographer you met, for every hour you book<\/li>/);
-  assert.match(home, /<li>Every photograph edited by me, in high resolution<\/li>/);
+  assert.match(home, /<li>All photographs carefully edited, in high resolution<\/li>/);
   assert.match(home, /I answer every inquiry myself, within a few hours\./);
   assert.match(script, /I'll reply personally within a few hours\./);
   assert.match(script, /email me directly at contact@alex-claudio\.com/);
@@ -67,13 +71,20 @@ test('older links into the homepage still land on the right section', () => {
   }
 });
 
-test('the studio portraits are gone and couples\u2019 notes are unchanged', () => {
+test('the studio shows Alex and the three review excerpts cite their public listings', () => {
   assert.doesNotMatch(home, /studio-photographer-editorial|studio-alex-editorial|class="portraits"/);
   const portrait = home.match(/class="studio-portrait"[^>]*><img[^>]* src="(\/assets\/responsive\/studio-alex-solo-\d+\.webp)"/);
   assert.ok(portrait && existsSync(new URL(`..${portrait[1]}`, import.meta.url)), 'solo studio portrait');
-  assert.match(home, /Alex moved through our day like a ghost with a camera/);
-  assert.match(home, /We hired Alex for the pictures/);
-  assert.doesNotMatch(home, /<cite|testimonial-author/);
+  assert.doesNotMatch(home, /ghost with a camera|We hired Alex for the pictures/);
+  assert.equal([...home.matchAll(/<blockquote class="card" cite="https:\/\/www\./g)].length, 3);
+  for (const [domain, quote, byline] of [
+    ['theknot.com', 'got him laughing and relaxed', 'Lizeth F. &middot; The Knot'],
+    ['zola.com', 'clear, organized, and calm', 'Laura &middot; Zola'],
+    ['weddingwire.com', 'great photographic vision', 'Carine &middot; WeddingWire']
+  ]) {
+    const review = home.split('cite="https://www.' + domain + '/')[1]?.split('</blockquote>')[0];
+    assert.ok(review?.includes(quote) && review.includes(byline), domain);
+  }
 });
 
 test('no page loads trackers, third-party fonts or third-party scripts', () => {

@@ -5,15 +5,16 @@ import { test } from 'node:test';
 const root = new URL('../', import.meta.url);
 const read = path => readFileSync(new URL(path, root), 'utf8');
 const origin = 'https://alex-claudio.com';
+const servicePages = ['/events/', '/stories/', '/stories/seabeck-wedding/', '/stories/lord-hill-farms-wedding/'];
 const articles = ['seattle-wedding-rain-plan', 'how-many-hours-wedding-photography', 'wedding-photography-timeline', 'wedding-day-photography-tips', 'seattle-engagement-photos', 'seattle-wedding-sunset-times', 'wedding-family-photo-list', 'wedding-first-look'];
 const text = html => html.replace(/<br\s*\/?\s*>/g, ' ').replace(/<[^>]+>/g, '').replace(/&rsquo;/g, '\u2019').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
 const meta = (html, attr, name) => (html.match(new RegExp(`<meta ${attr}="${name}" content="([^"]*)"`)) || [])[1];
 
 test('sitemap lists every search landing page once, with matching canonical and indexable HTML', () => {
   const urls = [...read('sitemap.xml').matchAll(/<loc>([^<]+)<\/loc>/g)].map(match => match[1]);
-  assert.equal(urls.length, 13);
+  assert.equal(urls.length, 13 + servicePages.length);
   assert.equal(new Set(urls).size, urls.length);
-  for (const route of ['/', '/portfolio/', '/blog/', ...articles.map(slug => `/blog/${slug}/`), '/links/', '/privacy/']) {
+  for (const route of ['/', '/portfolio/', '/blog/', ...servicePages, ...articles.map(slug => `/blog/${slug}/`), '/links/', '/privacy/']) {
     assert.ok(urls.includes(origin + route), route);
     const html = read(`${route.slice(1)}index.html`);
     assert.match(html, new RegExp(`rel="canonical" href="${origin + route}"`), route);
@@ -46,7 +47,7 @@ test('article markup matches the visible headline, date, author, photograph and 
 });
 
 test('public pages use clean URLs, one heading, unique titles and complete social cards', () => {
-  const pages = ['index.html', 'portfolio/index.html', 'blog/index.html', 'privacy/index.html', ...articles.map(slug => `blog/${slug}/index.html`)];
+  const pages = ['index.html', 'portfolio/index.html', 'blog/index.html', 'privacy/index.html', ...servicePages.map(path => path.slice(1) + 'index.html'), ...articles.map(slug => `blog/${slug}/index.html`)];
   const titles = new Set();
   for (const page of pages) {
     const html = read(page);
@@ -59,8 +60,8 @@ test('public pages use clean URLs, one heading, unique titles and complete socia
     assert.match(html, /<link rel="icon" type="image\/svg\+xml" href="\/favicon.svg">/, page);
   }
   assert.equal(titles.size, pages.length);
-  assert.match(read('index.html'), /<title>Seattle Wedding Photographers/);
+  assert.match(read('index.html'), /<title>Seattle Wedding Photographer \| Alex Claudio Photography/);
   const business = JSON.parse(read('index.html').match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)[1]);
   assert.equal(business['@id'], `${origin}/#business`);
-  assert.match(business.description, /\$4,000/);
+  assert.doesNotMatch(business.description, /\$/);
 });
