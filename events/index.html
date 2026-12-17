@@ -21,7 +21,7 @@
 <meta name="twitter:image" content="https://alex-claudio.com/assets/blog/reception-table.jpg">
 <link rel="preload" as="font" type="font/woff2" href="/assets/fonts/fraunces-normal-200-700-latin.woff2" crossorigin>
 <link rel="stylesheet" href="/assets/fonts/the-day.css">
-<link rel="stylesheet" href="/events/events.css">
+<link rel="stylesheet" href="/events/events.css?v=2">
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
@@ -50,7 +50,7 @@
 }
 </script>
 <script src="/guide/ink.js" defer></script>
-<script src="/events/events.js" defer></script>
+<script src="/events/events.js?v=2" defer></script>
 <script src="/assets/visits.js?v=2" defer></script>
 </head>
 <body>
@@ -91,6 +91,16 @@
       <article>
         <h3>Corporate events</h3>
         <p>For a company dinner, panel or awards night, send me the schedule and the names of key speakers. I’ll plan around the program, with time for guest interactions, sponsor details and a team portrait.</p>
+        <details class="sample-plan">
+          <summary>See a four-hour reception plan &middot; $1,200</summary>
+          <ul>
+            <li>5 pm &middot; Room details, sponsor displays and team photo</li>
+            <li>5:30 pm &middot; Guest arrivals and conversations</li>
+            <li>6:30 pm &middot; Speakers, awards and audience reactions</li>
+            <li>7:30 to 9 pm &middot; Dinner, candid photos and closing remarks</li>
+          </ul>
+          <p>Need images for the press or your company website? Send the deadline and intended use. I’ll confirm the delivery schedule, permissions and any added costs in writing before you book.</p>
+        </details>
         <a href="#inquire" data-service="Corporate event">Ask about company coverage <span aria-hidden="true">→</span></a>
       </article>
     </div>
@@ -108,11 +118,12 @@
       <div>
         <p class="eyebrow"><i aria-hidden="true">II</i> On select dates</p>
         <h2 id="micro">Small weddings <em>in Seattle.</em></h2>
-        <p>Wedding ceremonies and receptions have their own rates. For a courthouse ceremony and portraits, two hours may be enough. Four hours leaves room for getting ready or the first toast.</p>
+        <p>Wedding ceremonies and receptions have their own rates. Two hours can cover a courthouse ceremony, family photos and a walk nearby for portraits. Four hours leaves room for getting ready or the first toast.</p>
         <dl class="rates">
           <div><dt>Two hours</dt><dd>$1,200</dd></div>
           <div><dt>Four hours</dt><dd>$2,200</dd></div>
         </dl>
+        <p class="details">I’ll photograph your wedding myself and deliver an edited private gallery. Send your month and preferred days. I’ll confirm availability, tax and travel before you book.</p>
         <a class="btn" href="#inquire" data-service="Micro wedding">Ask about a small wedding <span aria-hidden="true">→</span></a>
         <p class="details"><a href="/#collections">Full wedding coverage</a> starts at $3,500 for six hours with me as your photographer.</p>
       </div>
@@ -159,7 +170,8 @@
           <label>Email<input name="email" type="email" required autocomplete="email" maxlength="300"></label>
         </div>
         <label>Anything else? (optional)
-          <textarea name="message" rows="3" maxlength="1800" placeholder="Timing, guests or a moment you want covered"></textarea>
+          <span class="brief" id="brief" hidden></span>
+          <textarea name="message" rows="4" maxlength="1800" placeholder="Timing, guests or a moment you want covered"></textarea>
         </label>
         <p class="details" id="estimate" aria-live="polite"></p>
         <div id="check"></div>

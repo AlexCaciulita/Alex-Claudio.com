@@ -60,7 +60,13 @@
   if (Number.isInteger(linkedHours) && linkedHours >= P.baseHours && linkedHours <= P.maxHours) state.hours = linkedHours;
   if (q.has('s')) state.session = q.get('s') === '1';
   if (q.has('a')) state.album = P.albums[q.get('a')] ? q.get('a') : '';
-  if (q.has('p')) state.second = q.get('p') === '1';
+  if (q.has('p')) state.second = state.hours >= P.secondFromHours && q.get('p') === '1';
+  for (const link of [$('#shortWeddings a'), $('#shortCover')]) {
+    if (forCode) link.hidden = true;
+    else if (channel) link.href = '/events/?utm_source=' + encodeURIComponent(q.get('utm_source')) + '#micro-weddings';
+  }
+  if (forCode) $('#shortWeddings').hidden = true;
+  const channel = new Map([['ig','Instagram'],['instagram','Instagram'],['fb','Facebook'],['facebook','Facebook'],['google','Google'],['gbp','Google'],['theknot','The Knot'],['weddingwire','WeddingWire'],['zola','Zola']]).get((q.get('utm_source') || '').toLowerCase());
 
   // Six-hour prices are independent of the incremental rate, including on a personal guide.
   const hoursPrice = (h) => (h < P.pricedFromHours ? (Number.isInteger(P.sixHours) ? P.sixHours : null) : P.pricedFrom + (h - P.pricedFromHours) * P.perHour);
@@ -94,7 +100,7 @@
     return listJoin(parts);
   }
 
-  const query = (share) => (forCode ? '?for=' + forCode + (preview && !share ? '&preview=1' : '') + '&' : '?') + 'h=' + state.hours + (state.session ? '&s=1' : '') + (state.album ? '&a=' + state.album : '') + (hasSecond() ? '&p=1' : '');
+  const query = (share) => (forCode ? '?for=' + forCode + (preview && !share ? '&preview=1' : '') + '&' : '?') + 'h=' + state.hours + (state.session ? '&s=1' : '') + (state.album ? '&a=' + state.album : '') + (hasSecond() ? '&p=1' : '') + (moved ? '&start=' + start : '') + (!share && channel ? '&utm_source=' + encodeURIComponent(q.get('utm_source')) : '');
 
   /* ---------- Handwriting ---------- */
 
@@ -174,8 +180,10 @@
   ];
   // Where the window sits for each length until the couple moves it.
   const START = { 6: 840, 7: 810, 8: 780, 9: 780, 10: 765, 11: 720, 12: 690 };
-  let start = START[state.hours];
-  let moved = false;
+  const requestedStart = Number(q.get('start'));
+  let moved = /^\d{3,4}$/.test(q.get('start') || '') && requestedStart % 15 === 0
+    && requestedStart >= DAY0 && requestedStart + state.hours * 60 <= DAY1;
+  let start = moved ? requestedStart : START[state.hours];
 
   function fmt(m) {
     if (m === 720) return 'noon';
@@ -258,7 +266,17 @@
     const next = clamp(Math.round((drag.s + dm) / 15) * 15, DAY0, DAY1 - state.hours * 60);
     if (next !== start) { start = next; moved = true; renderDay(); track('window'); }
   });
-  const endDrag = () => { if (!drag) return; drag = null; win.classList.remove('dragging'); };
+  function rememberPackage() {
+    try { history.replaceState(null, '', location.pathname + query() + location.hash); } catch { /* copying still works */ }
+    $('#copied').textContent = '';
+    renderLetter();
+  }
+  const endDrag = () => {
+    if (!drag) return;
+    drag = null;
+    win.classList.remove('dragging');
+    if (moved) rememberPackage();
+  };
   win.addEventListener('pointerup', endDrag);
   win.addEventListener('pointercancel', endDrag);
   win.addEventListener('keydown', (e) => {
@@ -271,6 +289,7 @@
     e.preventDefault();
     moved = true;
     renderDay();
+    rememberPackage();
     track('window');
   });
 
@@ -363,7 +382,7 @@
   }
 
   function renderLetter() {
-    $('#pkgWords').textContent = words();
+    $('#pkgWords').textContent = words() + (moved ? ', from ' + fmtRange(start, start + state.hours * 60) : '');
     // A custom six-hour quote can leave the amount for the proposal.
     $('#pkgCost').hidden = total() === null;
     if (total() !== null) $('#pkgTotal').textContent = money(total());
@@ -374,18 +393,16 @@
     renderSheet();
     showTotal(total());
     renderMatch(user);
-    renderLetter();
+    if (!user) renderLetter();
     const name = matching();
     statusEl.textContent = total() === null ? 'Six hours is priced in your proposal.'
       : 'Estimated total ' + money(total()) + (name ? ', the same as my ' + name + ' collection.' : '.');
-    if (user) {
-      try { history.replaceState(null, '', location.pathname + query() + location.hash); } catch (e) { /* the address bar keeps the old link */ }
-      $('#copied').textContent = '';
-    }
+    if (user) rememberPackage();
   }
 
   function setHours(h, user) {
     state.hours = h;
+    if (!canHaveSecond()) state.second = false;
     if (!moved) start = START[h];
     start = clamp(start, DAY0, DAY1 - h * 60);
     renderDay();
@@ -448,16 +465,20 @@
 
   const form = $('#sendForm');
   const sizeInput = (el) => { el.style.width = Math.max(el.value.length, el.placeholder.length) + 1.4 + 'ch'; };
-  $$('.lines input', form).forEach((el) => {
+  $$('.lines input:not([type="checkbox"])', form).forEach((el) => {
     sizeInput(el);
     el.addEventListener('input', () => { sizeInput(el); el.classList.remove('bad'); });
   });
 
+  function inquiryNotes() {
+    const gallery = $('#galleryRequest').checked ? 'Please send a full wedding gallery with indoor ceremony and reception photos.' : '';
+    return [gallery, $('#notes').value.trim()].filter(Boolean).join('\n');
+  }
   function message() {
     const lines = items().map((it) => it.name + ': ' + priceLabel(it.price).toLowerCase());
     lines.push('Estimated total: ' + (total() === null ? 'in the proposal' : money(total())));
     if (moved) lines.push('Coverage window: ' + fmtRange(start, start + state.hours * 60));
-    const notes = $('#notes').value.trim();
+    const notes = inquiryNotes();
     return 'Package from the pricing guide\n' + lines.join('\n') + (notes ? '\n\nAnything else: ' + notes : '');
   }
 
@@ -564,8 +585,8 @@
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
       body: JSON.stringify({
-        hours: state.hours, session: state.session, album: state.album, second: state.second,
-        notes: $('#notes').value.trim(), window: moved ? fmtRange(start, start + state.hours * 60) : ''
+        hours: state.hours, session: state.session, album: state.album, second: hasSecond(),
+        notes: inquiryNotes(), window: moved ? fmtRange(start, start + state.hours * 60) : ''
       })
     });
   }
@@ -616,6 +637,7 @@
     data.set('hours', WORDS[state.hours] + ' hours');
     data.set('collection', matching() || 'Custom package');
     data.set('message', message());
+    if (channel) data.set('source', channel);
     form.classList.add('sending');
     send.disabled = true;
     err.textContent = personal ? 'Sending your package\u2026' : 'Sending your letter\u2026';

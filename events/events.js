@@ -4,6 +4,10 @@
   const status = document.getElementById('response');
   const estimate = document.getElementById('estimate');
   const { collection, hours, names, event_date, email } = form.elements;
+  const src = new URLSearchParams(window.location?.search || '').get('utm_source') || '';
+  const channel = new Map([['ig','Instagram'],['instagram','Instagram'],['fb','Facebook'],['facebook','Facebook'],['google','Google'],['gbp','Google'],['theknot','The Knot'],['weddingwire','WeddingWire'],['zola','Zola']]).get(src.toLowerCase());
+  if (channel) form.elements.source.value = channel;
+  if (window.location?.hash === '#micro-weddings') collection.value = 'Micro wedding';
   const send = form.querySelector('button[type="submit"]');
   const emailFallback = 'You can also email contact@alex-claudio.com.';
   const report = (text, error = false) => {
@@ -14,11 +18,16 @@
   // Keep short weddings separate from party and corporate pricing, including when switching services.
   function updateEstimate() {
     const length = hours.value;
+    const corporate = collection.value === 'Corporate event';
+    const brief = document.getElementById('brief');
+    brief.hidden = !corporate;
+    brief.textContent = corporate ? 'What time should I arrive? Include priority photos, your first delivery deadline and where you plan to publish the images.' : '';
+    form.elements.message.placeholder = corporate ? 'Schedule, deadline and intended use' : 'Timing, guests or a moment you want covered';
     if (!collection.value) {
       estimate.textContent = '';
     } else if (collection.value === 'Micro wedding') {
       const amount = { '2 hours': '$1,200', '4 hours': '$2,200' }[length];
-      estimate.textContent = amount ? length + ' with Alex from ' + amount + ' on select dates.'
+      estimate.textContent = amount ? length + ' with Alex from ' + amount + ' on select dates, before tax and any travel.'
         : 'I’ll confirm wedding availability and the best coverage for your plans by email.';
     } else {
       const amount = { '2 hours': '$600', '3 hours': '$900', '4 hours': '$1,200' }[length];
