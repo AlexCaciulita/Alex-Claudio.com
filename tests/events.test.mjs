@@ -31,7 +31,7 @@ test('Seattle events has its own canonical, heading, local imagery and offer mar
 });
 
 // Drive the real client submission handlers without a network, a mailbox or production data.
-function page({ turnstile = false, success = true } = {}) {
+function page({ turnstile = false, success = true, hash = '', search = '' } = {}) {
   const calls = [], resets = [];
   let time = 1200;
   const node = (value = '') => ({
@@ -50,12 +50,12 @@ function page({ turnstile = false, success = true } = {}) {
   const estimate = node(), response = node();
   const links = [...html.matchAll(/data-service="([^"]+)"/g)].map(([, service]) => ({ ...node(), dataset: { service } }));
   const document = {
-    getElementById: id => ({ 'event-form': form, response, estimate, check: node() })[id],
+    getElementById: id => ({ 'event-form': form, response, estimate, brief: node(), check: node() })[id],
     querySelectorAll: () => links,
     createElement: () => node(),
     head: { appendChild: script => script.load() }
   };
-  const window = { turnstile: {
+  const window = { location: { hash, search }, turnstile: {
     render(container, options) { assert.equal(options.action, 'contact'); return 0; },
     getResponse: () => 'test-proof', reset: id => resets.push(id)
   } };
@@ -113,4 +113,22 @@ test('challenge proof is sent once and a failed request keeps the original detai
   assert.equal(p.send.disabled, false);
   assert.match(p.response.textContent, /Unavailable.*contact@alex-claudio.com/);
   assert.equal(p.form.elements.names.value, 'Sam Example');
+});
+
+test('a courthouse deep link keeps wedding pricing separate and carries the referral', async () => {
+  const p = page({ hash: '#micro-weddings', search: '?utm_source=ig' });
+  assert.equal(p.form.elements.collection.value, 'Micro wedding');
+  assert.match(p.estimate.textContent, /\$1,200 on select dates/);
+  await p.submit();
+  assert.equal(new URLSearchParams(p.calls[0].init.body).get('source'), 'Instagram');
+});
+
+test('corporate briefs prompt for use and timing without overwriting visitor input', () => {
+  const p = page({ search: '?utm_source=unknown' });
+  p.links.find(l => l.dataset.service === 'Corporate event').click();
+  assert.match(p.form.elements.message.placeholder, /deadline and intended use/);
+  assert.equal(p.form.elements.source.value, 'Events page');
+  p.links.find(l => l.dataset.service === 'Private celebration').click();
+  assert.doesNotMatch(p.form.elements.message.placeholder, /deadline/);
+  assert.equal(p.form.elements.message.value.trim(), 'A toast at dinner.');
 });

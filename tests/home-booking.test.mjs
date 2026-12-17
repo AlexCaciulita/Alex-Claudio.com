@@ -8,7 +8,7 @@ const { priceList, pricePackage, money } = guide;
 
 test('published homepage rates and package links agree with the server quote calculator', () => {
   const rates = [...home.matchAll(/data-h="(\d+)">[^<]+<span class="rate">([^<]+)<\/span>/g)];
-  assert.deepEqual(rates.map(([, h]) => Number(h)), [6, 8, 10]);
+  assert.deepEqual(rates.map(([, h]) => Number(h)), [6, 7, 8, 10]);
   for (const [, h, price] of rates) {
     assert.equal(price, money(pricePackage({ hours: Number(h) }).total), h);
   }

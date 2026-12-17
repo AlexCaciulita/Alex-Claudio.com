@@ -1782,6 +1782,8 @@
       };
       drawTotals();
       append(clear(panel), [
+        !locked && (couple?.service === 'Corporate event' || /corporate/i.test(contract.fields.event_type)) ?
+          h('p', { class: 'contract-locked', role: 'note' }, 'Corporate inquiry. This wedding template limits commercial use. Review the event description, image count, delivery deadlines and written usage permissions before signing.') : null,
         locked ? h('p', { class: 'contract-locked' }, contract.status === 'signed'
           ? 'Signed, so nothing here can change.'
           : 'Sent to the couple. Take it back to change anything.') : null,

@@ -756,7 +756,7 @@ function createAdminRouter({ store = null, env = process.env, assistant = null, 
     const contract = await store.contract(id);
     if (!contract) return res.status(404).json({ error: 'Not found.' });
     const found = await store.getInquiry(contract.inquiry_id);
-    res.json({ contract, couple: found ? { id: found.inquiry.id, names: found.inquiry.names, email: found.inquiry.email } : null });
+    res.json({ contract, couple: found ? { id: found.inquiry.id, names: found.inquiry.names, email: found.inquiry.email, service: found.inquiry.fields?.collection } : null });
   });
 
   api.patch('/contracts/:id', async (req, res) => {

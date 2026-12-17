@@ -398,3 +398,10 @@ p { margin: 0; }
 /* Six hours is priced in the proposal, so the card and the total show words instead of a number. */
 .col-price.col-price-word, .total.is-word { font-size: clamp(30px, 2.6vw, 42px); line-height: 1.05; letter-spacing: -.02em; }
 .col-price.col-price-word { min-height: calc(clamp(54px, 5vw, 84px) * .92); display: flex; align-items: flex-end; }
+
+.letter-form .gallery-request { display:flex; align-items:center; gap:12px; margin-top:20px; min-height:44px; font:400 14px/1.6 var(--mono); cursor:pointer; }
+.letter-form .gallery-request input { appearance:auto; width:20px; min-width:20px; height:20px; padding:0; accent-color:var(--accent); }
+.letter-form .gallery-request input:focus-visible { outline:2px solid var(--accent); outline-offset:4px; }
+#shortWeddings a { text-underline-offset:4px; text-decoration-color:var(--accent); }
+
+#shortCover[hidden], #shortWeddings[hidden] { display:none; }

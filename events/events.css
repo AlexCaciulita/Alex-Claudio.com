@@ -110,3 +110,9 @@ footer small { font-size: 11px; }
   header { gap: 8px; }
   header nav { font-size: 12px; }
 }
+
+.sample-plan { margin-top:18px; font-size:17px; line-height:1.5; }
+.sample-plan summary { cursor:pointer; color:var(--red); padding:12px 0; }
+.sample-plan ul { padding-left:1.1em; margin:12px 0; }
+.sample-plan li { margin:8px 0; }
+.brief { font:400 16px/1.5 "Fraunces",Georgia,serif; color:var(--muted); }

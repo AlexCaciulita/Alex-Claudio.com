@@ -30,8 +30,7 @@
   .spread .lede { margin-bottom: 22px; }
   .actions { gap: 20px; }
   .actions .btn { padding: 0 19px; }
-  .hours { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
-  .hours button { padding: 10px 1px; font-size: clamp(16px, 4.7vw, 21px); color: var(--fg2); }
+  .hours button { color: var(--fg2); }
   .hours .rate { font-size: 13px; }
 }
 
@@ -47,4 +46,20 @@
 
 @media (max-width: 900px) and (prefers-reduced-motion: no-preference) {
   html.js .slide.on img { animation: drift 9s linear both; }
+}
+
+.service-paths, .short-path, .dance-preset { font: 400 13px/1.55 var(--mono); color: var(--fg2); }
+.service-paths { display: flex; flex-wrap: wrap; gap: 0 22px; margin: 16px 0 0; }
+.service-paths a, .short-path a, .dance-preset { display: inline-flex; align-items: center; min-height: 44px; color: inherit; text-underline-offset: 4px; text-decoration: underline; text-decoration-color: var(--accent); }
+.short-path { margin: 0 0 18px; }
+.dance-preset { padding: 0; border: 0; background: none; text-align: left; cursor: pointer; color: var(--accent); }
+.letter-form #requestedWindow { font: 400 14px/1.5 var(--mono); margin: 12px 0; }
+.hours { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-left: 0; }
+.hours button { padding: 10px 0; font-size: clamp(16px,1.52vw,22px); }
+@media(max-width: 1100px) { .hours { grid-template-columns: repeat(2,minmax(0,1fr)); } }
+@media(max-width: 500px) { .service-paths { gap: 0 14px; font-size: 12px; } }
+@media(min-width: 901px) and (max-height: 750px) {
+  .spread h1 { font-size: clamp(42px, min(5.4vw, 10vh), 76px); margin-bottom: 22px; }
+  .spread .lede { margin-bottom: 20px; }
+  .service-paths { margin-top: 6px; }
 }

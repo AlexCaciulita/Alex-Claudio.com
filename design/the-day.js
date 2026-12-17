@@ -619,8 +619,8 @@
     [1230, 'first dance', 'the first dance'],
     [1350, 'send-off', 'the send-off']
   ];
-  const START = { 6: 840, 8: 780, 10: 765 };
-  const HOURS_WORD = { 6: 'Six', 8: 'Eight', 10: 'Ten' };
+  const START = { 6: 840, 7: 810, 8: 780, 10: 765 };
+  const HOURS_WORD = { 6: 'Six', 7: 'Seven', 8: 'Eight', 10: 'Ten' };
   let hours = 8, start = START[8], moved = false;
   const dayline = $('#dayline'), win = $('#win'), winLabel = $('#winLabel'), fit = $('#fit');
   const windowNote = $('#windowNote');
@@ -644,6 +644,11 @@
     return { el, m, phrase };
   });
 
+  function showWindow() {
+    const note = $('#requestedWindow');
+    note.hidden = !moved || $('#fHours').value !== String(hours);
+    note.textContent = note.hidden ? '' : 'Preferred coverage from ' + fmtRange(start, start + hours * 60);
+  }
   function render() {
     const end = start + hours * 60;
     win.style.left = ((start - DAY0) / SPAN) * 100 + '%';
@@ -663,6 +668,10 @@
     fit.textContent = outside.length === 0
       ? 'Everything on this example day fits inside the window.'
       : 'Inside the window: ' + inside.length + ' of ' + MOMENTS.length + ' moments. Outside it: ' + listJoin(outside) + '.';
+    const guideLink = $('#guideLink');
+    const tag = new URL(guideLink.href).searchParams.get('utm_source');
+    guideLink.href = '/guide/?h=' + hours + (moved ? '&start=' + start : '') + (tag ? '&utm_source=' + encodeURIComponent(tag) : '') + '#build';
+    showWindow();
     windowNote.textContent = HOURS_WORD[hours] + ' hours with Alex, ' + fmtRange(start, end);
   }
 
@@ -692,24 +701,37 @@
       b.tabIndex = on ? 0 : -1;
       if (on) $('#baseTotal').textContent = $('.rate', b).textContent;
     });
-    $('#guideLink').href = '/guide/?h=' + h + '#build';
     drawHourOval(user);
     render();
     if (user) centerWindow(true);
     const sel = $('#fHours');
-    if (sel && sel.value !== String(h)) { sel.value = String(h); sel.dispatchEvent(new Event('change')); }
+    if (sel && (user || sel.value !== 'unsure') && sel.value !== String(h)) { sel.value = String(h); sel.dispatchEvent(new Event('change')); }
   }
   hourBtns.forEach((b) => b.addEventListener('click', () => setHours(Number(b.dataset.h), true)));
   $('.hours').addEventListener('keydown', (e) => {
     const dir = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
     if (!dir) return;
     e.preventDefault();
-    const order = [6, 8, 10];
-    const next = order[(order.indexOf(hours) + dir + 3) % 3];
+    const order = hourBtns.map((b) => Number(b.dataset.h));
+    const next = order[(order.indexOf(hours) + dir + order.length) % order.length];
     setHours(next, true);
     hourBtns.find((x) => Number(x.dataset.h) === next).focus();
   });
 
+  $('#dancePreset').addEventListener('click', () => {
+    start = 900;
+    moved = true;
+    setHours(6, true);
+  });
+  function selectWindow() {
+    moved = true;
+    const choice = $('#fHours');
+    if (choice.value !== String(hours)) {
+      choice.value = String(hours);
+      choice.dispatchEvent(new Event('change'));
+    }
+    render();
+  }
   let drag = null;
   win.addEventListener('pointerdown', (e) => {
     drag = { x: e.clientX, s: start, w: dayline.clientWidth };
@@ -721,7 +743,7 @@
     if (!drag) return;
     const dm = ((e.clientX - drag.x) / drag.w) * SPAN;
     const next = clamp(Math.round((drag.s + dm) / 15) * 15, DAY0, DAY1 - hours * 60);
-    if (next !== start) { start = next; moved = true; render(); }
+    if (next !== start) { start = next; selectWindow(); }
   });
   const endDrag = () => { if (!drag) return; drag = null; win.classList.remove('dragging'); };
   win.addEventListener('pointerup', endDrag);
@@ -733,8 +755,7 @@
     else if (e.key === 'End') start = DAY1 - hours * 60;
     else return;
     e.preventDefault();
-    moved = true;
-    render();
+    selectWindow();
   });
   $('#colAsk').addEventListener('click', () => {
     const sel = $('#fHours');
@@ -820,6 +841,7 @@
   const sizeSelect = () => { hoursSel.style.width = hoursSel.options[hoursSel.selectedIndex].text.length + 2.4 + 'ch'; };
   hoursSel.addEventListener('change', () => {
     sizeSelect();
+    showWindow();
     if (hoursSel.value !== 'unsure' && Number(hoursSel.value) !== hours) setHours(Number(hoursSel.value), false);
   });
   $('#askGallery').addEventListener('click', () => { $('#fGallery').checked = true; });
@@ -830,10 +852,17 @@
   const channel = { ig: 'instagram', fb: 'facebook', gbp: 'google' }[source] || source;
   const referrer = $('#fSource');
   const suggested = Array.from(referrer.options).find((o) => o.value.toLowerCase().replace(/ /g, '') === channel);
-  if (source && suggested) referrer.value = suggested.value;
+  if (source && suggested) {
+    referrer.value = suggested.value;
+    for (const link of $$('a[href^="/events/"], a[href^="/guide/"]')) {
+      const url = new URL(link.href);
+      url.searchParams.set('utm_source', source);
+      link.href = url.href;
+    }
+  }
   // Older links carry ?collection=essential|signature|heirloom; those were six, eight and ten hours.
   const legacyHours = { essential: '6', signature: '8', heirloom: '10' }[params.get('collection')];
-  if (legacyHours && START[legacyHours]) setHours(Number(legacyHours), false);
+  if (legacyHours && START[legacyHours]) { hoursSel.value = legacyHours; setHours(Number(legacyHours), false); }
   sizeSelect();
   $$('input:not([type="checkbox"])', form).forEach((el) => {
     sizeInput(el);
@@ -886,11 +915,15 @@
       data.set('form-name', 'contact');
       $$('input[name]', form).forEach((el) => { if (!el.hasAttribute('data-fold')) data.set(el.name, el.value.trim()); });
       if (proof) data.set('cf-turnstile-response', proof);
-      data.set('hours', hoursSel.value === 'unsure' ? 'Not sure yet' : hoursSel.options[hoursSel.selectedIndex].text + ' hours');
+      data.set('hours', hoursSel.value === 'unsure' ? 'Not sure yet' : hoursSel.options[hoursSel.selectedIndex].text);
       const care = $('#fCare').value.trim();
       if (care) data.set('care', care);
       if (referrer.value) data.set('source', referrer.value);
       if ($('#fGallery').checked) data.set('message', 'Please include a full wedding gallery in your reply.');
+      if (moved && hoursSel.value === String(hours)) {
+        const timing = 'Coverage window: ' + fmtRange(start, start + hours * 60);
+        data.set('message', [data.get('message'), timing].filter(Boolean).join('\n'));
+      }
       form.classList.add('sending');
       send.disabled = true;
       err.textContent = 'Sending your letter…';
