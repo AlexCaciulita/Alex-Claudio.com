@@ -61,12 +61,12 @@
   if (q.has('s')) state.session = q.get('s') === '1';
   if (q.has('a')) state.album = P.albums[q.get('a')] ? q.get('a') : '';
   if (q.has('p')) state.second = state.hours >= P.secondFromHours && q.get('p') === '1';
+  const channel = new Map([['ig','Instagram'],['instagram','Instagram'],['fb','Facebook'],['facebook','Facebook'],['google','Google'],['gbp','Google'],['theknot','The Knot'],['weddingwire','WeddingWire'],['zola','Zola']]).get((q.get('utm_source') || '').toLowerCase());
   for (const link of [$('#shortWeddings a'), $('#shortCover')]) {
     if (forCode) link.hidden = true;
     else if (channel) link.href = '/events/?utm_source=' + encodeURIComponent(q.get('utm_source')) + '#micro-weddings';
   }
   if (forCode) $('#shortWeddings').hidden = true;
-  const channel = new Map([['ig','Instagram'],['instagram','Instagram'],['fb','Facebook'],['facebook','Facebook'],['google','Google'],['gbp','Google'],['theknot','The Knot'],['weddingwire','WeddingWire'],['zola','Zola']]).get((q.get('utm_source') || '').toLowerCase());
 
   // Six-hour prices are independent of the incremental rate, including on a personal guide.
   const hoursPrice = (h) => (h < P.pricedFromHours ? (Number.isInteger(P.sixHours) ? P.sixHours : null) : P.pricedFrom + (h - P.pricedFromHours) * P.perHour);

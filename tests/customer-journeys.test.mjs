@@ -42,3 +42,19 @@ test('indoor gallery request keeps the selected hours and personal notes', () =>
   assert.match(message,/Church and dinner/);
   assert.match(js,/notes: inquiryNotes\(\), window:/);
 });
+
+test('public and personal guide initialization resolves referral before updating courthouse links', () => {
+  const html = read('guide/index.html');
+  const textContent = html.split('id="guide-prices">')[1].split('</script>')[0];
+  const init = js.slice(0,js.indexOf('/* ---------- Handwriting')) + 'return {state, channel, total: total()}; })()';
+  for (const [search, amount] of [['',4500],['?h=6&start=900&utm_source=ig',3500],['?h=7&p=1',4000],['?c=heirloom&p=1',8000],['?for=abcdefghijklmnopqrstuvwx',4500]]) {
+    const nodes = { '#guide-prices':{textContent}, '#shortCover':{}, '#shortWeddings':{}, '#shortWeddings a':{} };
+    const config = runInNewContext(init, { location:{search}, window:{}, matchMedia:()=>({matches:false}), URLSearchParams, document:{querySelector:s=>nodes[s]} });
+    assert.equal(config.total,amount);
+    if(search.includes('utm_source=ig')) {
+      assert.equal(config.channel,'Instagram');
+      assert.equal(nodes['#shortCover'].href,'/events/?utm_source=ig#micro-weddings');
+    }
+    if(search.includes('?for=')) assert.equal(nodes['#shortCover'].hidden,true);
+  }
+});
