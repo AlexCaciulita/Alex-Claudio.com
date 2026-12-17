@@ -1,0 +1,112 @@
+:root {
+  --paper: #f2ede4;
+  --ink: #171412;
+  --muted: #554c44;
+  --red: #b5361f;
+  --rule: rgb(23 20 18 / 22%);
+  --mono: "DM Mono", Menlo, monospace;
+  --gut: clamp(20px, 4.4vw, 76px);
+  --pad: clamp(58px, 7vw, 112px);
+  --gap: clamp(36px, 6vw, 104px);
+}
+* { box-sizing: border-box; }
+html { scroll-padding-top: 16px; -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--paper); color: var(--ink); font: 350 clamp(17px,1.35vw,21px)/1.52 "Fraunces", Georgia, serif; font-variation-settings: "SOFT" 50, "WONK" 0; }
+.wrap { width: min(calc(100% - var(--gut) * 2), 1440px); margin-inline: auto; }
+p, h1, h2, h3, dd { margin: 0; }
+h1, h2, h3 { font-weight: 300; line-height: 1; letter-spacing: -.033em; font-variation-settings: "opsz" 144, "SOFT" 100, "WONK" 0; text-wrap: balance; }
+h1 { font-size: clamp(52px, 6.35vw, 102px); }
+h2 { font-size: clamp(42px, 4.6vw, 75px); }
+h3 { font-size: clamp(29px, 2.65vw, 44px); }
+em, i { font-variation-settings: "opsz" 144, "SOFT" 100, "WONK" 1; }
+strong { font-weight: 550; }
+img { display: block; width: 100%; height: auto; object-fit: cover; }
+a { color: inherit; text-underline-offset: .3em; text-decoration-thickness: 1px; }
+a:hover { color: var(--red); }
+:focus-visible { outline: 2px solid var(--red); outline-offset: 5px; }
+.skip { position: fixed; top: -12rem; left: 1rem; padding: 12px; background: var(--ink); color: var(--paper); z-index: 1; }
+.skip:focus { top: 1rem; }
+header, nav, .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px clamp(20px, 2.5vw, 40px); }
+header { justify-content: space-between; min-height: 80px; }
+.mark { font: italic 25px "Fraunces", Georgia, serif; text-decoration: none; }
+.mark svg { display: block; overflow: visible; max-width: 100%; }
+nav, .actions, article a, .btn, .email { font: 400 13px/1.5 var(--mono); }
+nav a { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; text-decoration: none; }
+nav a:hover { text-decoration: underline; }
+header nav a:last-child { color: var(--red); }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 12px; cursor: pointer; min-height: 54px; border: 0; border-radius: 40px; padding: 12px 26px; color: var(--paper); background: var(--ink); text-decoration: none; }
+.btn:hover { color: white; background: var(--red); }
+.btn:disabled { background: var(--muted); cursor: progress; }
+.eyebrow { display: flex; align-items: baseline; gap: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .13em; font: 400 12px/1.4 var(--mono); margin-bottom: 22px; }
+.eyebrow i { font: italic 300 28px/1 "Fraunces", Georgia, serif; color: var(--red); }
+p:not(.eyebrow) { max-width: 55ch; }
+h1 + p, h2 + p, h3 + p { margin-top: 22px; }
+.hero, .pair, .split, .fields { display: grid; gap: var(--gap); grid-template-columns: repeat(2,minmax(0,1fr)); }
+.hero, .split { align-items: center; padding-block: var(--pad); }
+.hero { padding-top: clamp(15px, 2vw, 34px); grid-template-columns: 1.08fr 1fr; }
+.hero img { height: clamp(480px, 68vh, 800px); }
+.hero .intro { max-width: 43ch; }
+.price { margin-block: 17px 27px; color: var(--muted); }
+.price strong { color: var(--red); }
+.actions a { display: inline-flex; align-items: center; min-height: 46px; }
+.actions .btn { min-height: 54px; }
+.chapter { border-top: 1px solid var(--rule); padding-block: var(--pad); }
+.pair { margin-block: 42px; }
+article a, .email { display: inline-block; padding: 12px 0; margin-top: 7px; overflow-wrap: anywhere; }
+.rates { display: flex; gap: 20px; border-block: 1px solid var(--rule); padding-block: 24px; margin: 30px 0 22px; }
+.rates div { flex: 1; }
+dt, footer { color: var(--muted); font: 400 13px/1.65 var(--mono); }
+dd { margin-top: .3em; font-size: clamp(32px,3vw,51px); font-weight: 300; line-height: 1; letter-spacing: -.03em; }
+p.details { font-size: 16px; color: var(--muted); max-width: 77ch; line-height: 1.5; }
+#micro-weddings { background: #eedfc5; }
+#micro-weddings .details { margin-top: 18px; }
+#micro-weddings img { aspect-ratio: 1 / 1.1; object-position: 37% center; }
+#inquire { align-items: start; grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr); }
+#inquire .email { font-size: 15px; }
+form { min-width: 0; }
+.fields { gap: 22px 28px; margin-bottom: 22px; }
+label { display: block; font: 400 13px/1.5 var(--mono); }
+input, select, textarea { display: block; width: 100%; min-width: 0; min-height: 48px; border: 0; border-bottom: 1px solid #82786e; border-radius: 0; background: transparent; color: var(--ink); font: 350 18px/1.45 "Fraunces", Georgia, serif; padding: 10px 0; }
+textarea { resize: vertical; }
+input::placeholder, textarea::placeholder { color: #6a6158; opacity: 1; }
+form .details, #response:not(:empty) { margin: 20px 0; }
+#estimate { color: var(--red); }
+#estimate:empty { display: none; }
+#response { font-size: 17px; }
+#response.error { color: var(--red); }
+footer { border-top: 1px solid var(--rule); padding: 22px 0 40px; }
+footer p { margin: 18px 0 4px; }
+footer small { font-size: 11px; }
+@media (max-width: 1020px) {
+  #inquire { grid-template-columns: 1fr; gap: 28px; }
+  #micro-weddings img { aspect-ratio: 3/4; }
+}
+@media (max-width: 760px) {
+  header { min-height: 70px; }
+  header nav a:not(:last-child) { display: none; }
+  .mark { max-width: 46%; }
+  .mark svg { height: auto; }
+  .hero, .split, .pair { grid-template-columns: minmax(0, 1fr); }
+  .hero { padding-top: 2px; gap: 28px; }
+  .hero img { grid-row: 1; height: clamp(152px, 28svh, 270px); }
+  .hero .eyebrow { display: none; }
+  h1 { font-size: clamp(40px, 12vw, 74px); }
+  h2 { font-size: clamp(36px, 10vw, 58px); }
+  .hero .intro { margin-top: 15px; max-width: none; }
+  .price { margin-block: 12px 20px; }
+  .actions { gap: 4px 18px; }
+  .pair { margin-block: 30px; gap: 24px; }
+  #micro-weddings img { aspect-ratio: 3 / 2; }
+}
+@media (max-width: 520px) {
+  .fields { grid-template-columns: minmax(0, 1fr); gap: 20px; }
+  .rates { flex-direction: column; gap: 16px; }
+  .rates div { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  dd { margin: 0; font-size: 29px; }
+  .actions { flex-direction: column; align-items: stretch; }
+  .actions a { justify-content: center; }
+  form .btn { width: 100%; }
+  .btn { padding-inline: 18px; }
+  header { gap: 8px; }
+  header nav { font-size: 12px; }
+}

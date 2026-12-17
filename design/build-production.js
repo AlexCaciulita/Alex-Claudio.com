@@ -54,8 +54,8 @@ const ARTICLES = {
 const PAGES = [
   {
     study: 'index.html', out: 'index.html', url: '/', type: 'website', image: '/Portofolio/hero_upscaled.jpg',
-    title: 'Seattle Wedding Photographers | Alex Claudio Photography',
-    description: 'Documentary wedding photography in Seattle and the Pacific Northwest with an editorial eye, calm direction, and a timeline-first process. View full galleries and inquire.',
+    title: 'Seattle Wedding Photographer | Alex Claudio Photography',
+    description: 'Seattle wedding photography with Alex from $3,500 for six hours. Explore real weddings, request a full gallery and check your date. Event coverage from $600.',
     ld: {
       '@context': 'https://schema.org',
       '@type': ['LocalBusiness', 'ProfessionalService'],
@@ -65,7 +65,7 @@ const PAGES = [
       image: ORIGIN + '/Portofolio/hero_upscaled.jpg',
       email: 'contact@alex-claudio.com',
       sameAs: ['https://www.instagram.com/alexclaudiophotography/'],
-      description: 'Wedding photography in Seattle, the Pacific Northwest and Europe. Weddings start at $4,000.',
+      description: 'Wedding photography in Seattle, the Pacific Northwest and Europe.',
       priceRange: '$$$',
       address: { '@type': 'PostalAddress', addressLocality: 'Seattle', addressRegion: 'WA', addressCountry: 'US' },
       areaServed: ['Seattle', 'Bellevue', 'Kirkland', 'Redmond', 'Tacoma', 'Puget Sound'],

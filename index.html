@@ -3,19 +3,19 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Seattle Wedding Photographers | Alex Claudio Photography</title>
-<meta name="description" content="Documentary wedding photography in Seattle and the Pacific Northwest with an editorial eye, calm direction, and a timeline-first process. View full galleries and inquire.">
+<title>Seattle Wedding Photographer | Alex Claudio Photography</title>
+<meta name="description" content="Seattle wedding photography with Alex from $3,500 for six hours. Explore real weddings, request a full gallery and check your date. Event coverage from $600.">
 <link rel="canonical" href="https://alex-claudio.com/">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Alex Claudio Photography">
-<meta property="og:title" content="Seattle Wedding Photographers | Alex Claudio Photography">
-<meta property="og:description" content="Documentary wedding photography in Seattle and the Pacific Northwest with an editorial eye, calm direction, and a timeline-first process. View full galleries and inquire.">
+<meta property="og:title" content="Seattle Wedding Photographer | Alex Claudio Photography">
+<meta property="og:description" content="Seattle wedding photography with Alex from $3,500 for six hours. Explore real weddings, request a full gallery and check your date. Event coverage from $600.">
 <meta property="og:url" content="https://alex-claudio.com/">
 <meta property="og:image" content="https://alex-claudio.com/Portofolio/hero_upscaled.jpg">
 <meta property="og:locale" content="en_US">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="Seattle Wedding Photographers | Alex Claudio Photography">
-<meta name="twitter:description" content="Documentary wedding photography in Seattle and the Pacific Northwest with an editorial eye, calm direction, and a timeline-first process. View full galleries and inquire.">
+<meta name="twitter:title" content="Seattle Wedding Photographer | Alex Claudio Photography">
+<meta name="twitter:description" content="Seattle wedding photography with Alex from $3,500 for six hours. Explore real weddings, request a full gallery and check your date. Event coverage from $600.">
 <meta name="twitter:image" content="https://alex-claudio.com/Portofolio/hero_upscaled.jpg">
 <script>document.documentElement.classList.add('js');</script>
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
@@ -440,6 +440,57 @@ html.reduce .aperture { clip-path: none !important; }
   html.js [data-split] .w > span, html.js [data-rise] { transform: none; opacity: 1; transition: none; }
   .card, .win { transition: none; }
 }
+
+/* Keep the booking controls specific to the homepage. */
+.menu { overflow-y: auto; }
+.hours .rate { display: block; font: 400 14px/1.6 var(--mono); color: var(--fg2); }
+.hours button[aria-checked="true"] .rate { color: var(--accent); }
+.booking-link { margin: 18px 0; color: var(--fg2); font: 400 13px/1.6 var(--mono); }
+.booking-link a, .notes-side .body a { text-underline-offset: .28em; text-decoration-thickness: 1px; text-decoration-color: var(--accent); }
+.small-print { color: var(--fg2); }
+.album-options { margin-top: 26px; max-width: 560px; }
+.album-options .mono { margin-bottom: 12px; }
+.album-options a { display: flex; justify-content: space-between; align-items: baseline; gap: 18px; padding: 14px 0; border-top: 1px solid var(--rule); text-decoration: none; }
+.album-options a span:last-child { font: 400 14px/1.5 var(--mono); }
+.album-options a:hover, .booking-link a:hover, .notes-side .body a:hover { color: var(--accent); }
+.gallery-request, .referral { display: flex; align-items: center; gap: 12px; min-height: 44px; font: 400 14px/1.5 var(--mono); color: var(--fg2); cursor: pointer; }
+.referral { flex-wrap: wrap; margin: 18px 0 10px; }
+.referral select { min-height: 44px; font: 400 16px/1.5 var(--mono); }
+.gallery-request input[type="checkbox"] { appearance: auto; -webkit-appearance: checkbox; accent-color: var(--accent); flex: 0 0 19px; width: 19px; height: 19px; min-width: 0; margin: 0; cursor: pointer; }
+.gallery-request input:focus-visible { outline: 1.5px solid var(--accent); outline-offset: 4px; }
+
+@media (max-width: 900px) {
+  .intro { display: none; }
+  html.lite .prologue .pin { display: flex; flex-direction: column; padding: var(--nav) var(--gut) 0; }
+  html.lite .plate { order: -2; min-height: 0; height: clamp(190px, 65vw, 430px); margin-top: 0; overflow: hidden; }
+  html.lite .plate-meta { order: -1; margin-top: 4px; align-items: center; }
+  html.lite .plate-ctrl { gap: 8px; }
+  html.lite .plate-ctrl button { min-height: 44px; min-width: 32px; }
+  html.lite .plate-bar { width: 32px; }
+  html.lite .spread { margin-top: 18px; }
+  .spread .kicker { margin-bottom: 14px; color: var(--fg2); }
+  .spread h1 { font-size: clamp(35px, 10.3vw, 64px); margin-bottom: 24px; text-wrap: balance; }
+  .spread .lede { margin-bottom: 22px; }
+  .actions { gap: 20px; }
+  .actions .btn { padding: 0 19px; }
+  .hours { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
+  .hours button { padding: 10px 1px; font-size: clamp(16px, 4.7vw, 21px); color: var(--fg2); }
+  .hours .rate { font-size: 13px; }
+}
+
+@media (max-width: 540px) {
+  .plate-note { display: none; }
+  html.lite .plate-ctrl { width: 100%; gap: 14px; }
+  html.lite .plate-bar { flex: 1; }
+  .hours button { white-space: nowrap; }
+  .actions .btn { font-size: 12px; gap: 7px; }
+  .actions .link { font-size: 12px; }
+  .collections .split-head { margin-bottom: 0; }
+}
+
+@media (max-width: 900px) and (prefers-reduced-motion: no-preference) {
+  html.js .slide.on img { animation: drift 9s linear both; }
+}
 </style>
 <script type="application/ld+json">{
   "@context": "https://schema.org",
@@ -455,7 +506,7 @@ html.reduce .aperture { clip-path: none !important; }
   "sameAs": [
     "https://www.instagram.com/alexclaudiophotography/"
   ],
-  "description": "Wedding photography in Seattle, the Pacific Northwest and Europe. Weddings start at $4,000.",
+  "description": "Wedding photography in Seattle, the Pacific Northwest and Europe.",
   "priceRange": "$$$",
   "address": {
     "@type": "PostalAddress",
@@ -481,7 +532,7 @@ html.reduce .aperture { clip-path: none !important; }
 <div class="intro" id="opening" aria-hidden="true">
   <div class="intro-bg"></div>
   <div class="intro-sig" id="introSig"></div>
-  <p class="intro-line">Wedding photographers &middot; Seattle &amp; Europe</p>
+  <p class="intro-line">Wedding photographer &middot; Seattle &amp; Europe</p>
   <button class="intro-skip" type="button" tabindex="-1">Skip</button>
 </div>
 
@@ -496,6 +547,8 @@ html.reduce .aperture { clip-path: none !important; }
   <a class="mark" id="mark" href="#top" aria-label="Alex Claudio Photography, back to the top"></a>
   <nav class="nav-links" aria-label="Primary">
     <a href="/portfolio/" data-ul>Work</a>
+    <a href="/stories/" data-ul>Stories</a>
+    <a href="/events/" data-ul>Events</a>
     <a href="/blog/" data-ul>Journal</a>
     <a href="#collections" data-ul>Pricing</a>
     <a href="#letter" class="nav-write" id="navWrite">Write to me</a>
@@ -506,6 +559,8 @@ html.reduce .aperture { clip-path: none !important; }
 <div class="menu" id="menu" hidden>
   <a href="/" aria-current="page">Home</a>
   <a href="/portfolio/">Work</a>
+  <a href="/stories/">Stories</a>
+  <a href="/events/">Events</a>
   <a href="/blog/">Journal</a>
   <a href="#collections">Pricing</a>
   <a href="#letter">Write to me</a>
@@ -522,12 +577,12 @@ html.reduce .aperture { clip-path: none !important; }
   <section class="prologue" id="top" data-tone="morning" data-clock="660,750" data-label="the morning">
     <div class="pin">
       <div class="spread">
-        <p class="kicker">Alex Claudio Photography &middot; Seattle &amp; Europe &middot; since 2014</p>
+        <p class="kicker">Seattle weddings &middot; Since 2014</p>
         <h1 data-split>I photograph the day you&rsquo;ll be too busy to <em class="see">see.</em></h1>
-        <p class="lede" data-rise style="--d:420ms">I&rsquo;m Alex, a Seattle wedding photographer with a calm, documentary eye, working across the Pacific Northwest and Europe.</p>
+        <p class="lede" data-rise style="--d:420ms">I&rsquo;m Alex, a Seattle wedding photographer with a calm, documentary eye. I photograph six hours of your wedding for $3,500.</p>
         <div class="actions" data-rise style="--d:600ms">
           <a class="btn" href="#letter" data-magnetic>Check your date <span class="arr" aria-hidden="true">&rarr;</span></a>
-          <a class="link" href="#morning" data-ul data-ul-always>Walk through the day</a>
+          <a class="link" href="#collections" data-ul data-ul-always>See pricing</a>
         </div>
       </div>
 
@@ -654,6 +709,7 @@ html.reduce .aperture { clip-path: none !important; }
         <h2 data-split>I edit every photograph I give you.</h2>
       </div>
       <div>
+        <p class="booking-link"><a href="/stories/seabeck-wedding/">See a wedding by the water in Seabeck</a></p>
         <p class="hint mono" data-rise><span class="hint-fine">Move over a frame to look closer. Click to open it.</span><span class="hint-touch">Tap a frame to open it.</span></p>
       </div>
     </div>
@@ -679,13 +735,14 @@ html.reduce .aperture { clip-path: none !important; }
         <p class="chapter-no" data-rise><span>VI</span> Pricing</p>
         <h2 data-split>How much of the day should I keep?</h2>
       </div>
+      <p class="body" data-rise>Choose your hours to see what fits. I photograph your day myself. If you&rsquo;re getting ready in different places, you can add a second photographer for $1,000 with eight hours or more.</p>
     </div>
 
     <div class="instrument">
       <div class="hours" role="radiogroup" aria-label="Hours of coverage">
-        <button type="button" role="radio" aria-checked="false" data-h="6">Six hours</button>
-        <button type="button" role="radio" aria-checked="true" data-h="8">Eight hours</button>
-        <button type="button" role="radio" aria-checked="false" data-h="10">Ten hours</button>
+        <button type="button" role="radio" aria-checked="false" data-h="6">Six hours<span class="rate">$3,500</span></button>
+        <button type="button" role="radio" aria-checked="true" data-h="8">Eight hours<span class="rate">$4,500</span></button>
+        <button type="button" role="radio" aria-checked="false" data-h="10">Ten hours<span class="rate">$5,500</span></button>
       </div>
       <div class="day-scroll">
         <div class="dayline" id="dayline">
@@ -697,21 +754,28 @@ html.reduce .aperture { clip-path: none !important; }
       </div>
       <p class="mono day-note">An example day. Drag the window, or use the arrow keys, to match yours.</p>
       <p class="fit" id="fit" aria-live="polite"></p>
+      <div class="album-options">
+        <p class="mono">With a leather album</p>
+        <a href="/guide/?c=signature#build"><span>Signature &middot; 8 hours and a 10-inch album</span><span>$5,200</span></a>
+        <a href="/guide/?c=heirloom#build"><span>Heirloom &middot; 10 hours, a 12-inch album and an engagement session</span><span>$7,000</span></a>
+      </div>
     </div>
 
     <article class="collection" id="collection">
-      <p class="mono">Weddings start at</p>
-      <p class="price-big">$4,000</p>
+      <div aria-live="polite" aria-atomic="true">
+        <p class="mono" id="windowNote">Eight hours with Alex, 1:00 to 9:00 pm</p>
+        <p class="price-big" id="baseTotal">$4,500</p>
+      </div>
+      <p class="mono">Every wedding includes</p>
       <ul class="included" aria-label="Always included">
         <li>The photographer you met, for every hour you book</li>
         <li>A consultation and timeline planning before the day</li>
-        <li>Every photograph edited by me, in high resolution</li>
-        <li>A private online gallery, with downloads and personal printing rights</li>
+        <li>All photographs carefully edited, in high resolution</li>
+        <li>A private gallery within six weeks, with downloads and personal printing rights</li>
       </ul>
-      <p class="what">Engagement sessions, extra hours and custom-designed leather albums can be added. Ask me about elopements and destination weddings.</p>
-      <p class="window-note" id="windowNote" aria-live="polite">Your window: eight hours, 1:00 to 9:00 pm. I&rsquo;ll price your proposal around it.</p>
       <a class="btn" href="#letter" id="colAsk" data-magnetic>Ask about your date <span class="arr" aria-hidden="true">&rarr;</span></a>
-      <p class="small-print">The starting price is in US dollars. Coverage, tax, travel and anything you add are confirmed in your proposal before you book.</p>
+      <p class="booking-link"><a href="/guide/?h=8#build" id="guideLink">Customize your coverage</a></p>
+      <p class="small-print">Prices are in US dollars before tax and travel. I&rsquo;ll confirm your total before you book.</p>
     </article>
   </section>
 
@@ -719,12 +783,14 @@ html.reduce .aperture { clip-path: none !important; }
     <div class="notes-side">
       <span id="reviews"></span><p class="chapter-no" data-rise><span>VII</span> From couples</p>
       <h2 data-split>What they wrote afterwards.</h2>
+      <p class="body"><a href="https://www.theknot.com/marketplace/alex-claudio-photography-seattle-wa-1025815">5.0 from 7 reviews on The Knot</a></p>
+      <p class="booking-link"><a href="#letter" id="askGallery">Request a full wedding gallery</a></p>
       <button class="link" type="button" id="nextNote" data-ul data-ul-always>Next note</button>
     </div>
     <div class="stack" id="stack">
-      <blockquote class="card"><p>&ldquo;Alex moved through our day like a ghost with a camera. Six weeks later we opened the gallery and cried: every moment we&rsquo;d forgotten, quietly held.&rdquo;</p><footer><span>Note 1 of 3</span><span>Drag to read the next</span></footer></blockquote>
-      <blockquote class="card"><p>&ldquo;The photographs look like a film of someone else&rsquo;s wedding, except they&rsquo;re ours. It&rsquo;s the finest gift we&rsquo;ve given each other.&rdquo;</p><footer><span>Note 2 of 3</span><span>Drag to read the next</span></footer></blockquote>
-      <blockquote class="card"><p>&ldquo;We hired Alex for the pictures and got a photographer who felt like an old friend by the end of the night. Rare thing.&rdquo;</p><footer><span>Note 3 of 3</span><span>Drag to read the next</span></footer></blockquote>
+      <blockquote class="card" cite="https://www.theknot.com/marketplace/alex-claudio-photography-seattle-wa-1025815"><p>&ldquo;Alex somehow got him laughing and relaxed in like five minutes.&rdquo;</p><footer><span>Lizeth F. &middot; The Knot</span><span>1 / 3</span></footer></blockquote>
+      <blockquote class="card" cite="https://www.zola.com/wedding-vendors/wedding-photographers/alex-claudio-photography"><p>&ldquo;From the first inquiry to the final gallery, Alex was clear, organized, and calm.&rdquo;</p><footer><span>Laura &middot; Zola</span><span>2 / 3</span></footer></blockquote>
+      <blockquote class="card" cite="https://www.weddingwire.com/biz/alex-claudio-photography-seattle/b42f027633baddd0.html"><p>&ldquo;Your photographs are absolutely breath-taking. You have great photographic vision and fantastic ideas.&rdquo;</p><footer><span>Carine &middot; WeddingWire</span><span>3 / 3</span></footer></blockquote>
     </div>
   </section>
 
@@ -745,18 +811,28 @@ html.reduce .aperture { clip-path: none !important; }
       <span id="contact"></span><p class="chapter-no" data-rise><span>IX</span> Write to me</p>
       <h2 data-split>Start with a letter.</h2>
       <p class="body" data-rise>I answer every inquiry myself, within a few hours.</p>
+      <p class="booking-link"><a href="/events/">Short weddings, parties and corporate events</a></p>
     </div>
     <form class="letter-form" id="letterForm" method="post" action="/api/submissions" data-endpoint="/api/submissions" novalidate>
       <input type="hidden" name="form-name" value="contact">
-      <div class="sr" aria-hidden="true"><label for="fCompany">Company</label><input id="fCompany" name="company" tabindex="-1" autocomplete="off"></div>
+      <div class="sr" aria-hidden="true"><label for="fCompany">Company</label><input id="fCompany" name="company" tabindex="-1" autocomplete="off"><label for="fWebsite">Website</label><input id="fWebsite" name="website" tabindex="-1" autocomplete="off"></div>
       <div class="lines">
         <p>Hello, Alex.</p>
         <p>We&rsquo;re <label class="sr" for="fNames">Your names</label><input id="fNames" name="names" required placeholder="your names" autocomplete="name">, and we&rsquo;re getting married on <label class="sr" for="fDate">Wedding date</label><input id="fDate" name="event_date" required placeholder="the date"> in <label class="sr" for="fPlace">Place</label><input id="fPlace" name="location" placeholder="the place">.</p>
         <p>We&rsquo;re thinking about <label class="sr" for="fHours">Hours of coverage</label><select id="fHours" name="hours" data-fold><option value="6">six</option><option value="8" selected>eight</option><option value="10">ten</option><option value="unsure">we&rsquo;re not sure how many</option></select> hours. The part of the day we care about most is <label class="sr" for="fCare">The part you care about most</label><input id="fCare" name="care" placeholder="tell me" data-fold>.</p>
         <p>You can write back to <label class="sr" for="fEmail">Email</label><input id="fEmail" type="email" name="email" required placeholder="your email" autocomplete="email">.</p>
+        <label class="referral">How did you find me?
+          <select id="fSource" name="source">
+            <option value="">Optional</option>
+            <option>Instagram</option><option>The Knot</option><option>Google</option>
+            <option>WeddingWire</option><option>Zola</option><option>Facebook</option>
+            <option>Referral</option><option>Wedding show</option><option>Other</option>
+          </select>
+        </label>
+        <label class="gallery-request"><input type="checkbox" id="fGallery"> Please include a full wedding gallery in your reply.</label>
       </div>
       <div class="sign">
-        <button class="btn" type="submit" data-magnetic>Sign and send <span class="arr" aria-hidden="true">&rarr;</span></button>
+        <button class="btn" type="submit" data-magnetic>Send inquiry <span class="arr" aria-hidden="true">&rarr;</span></button>
         <span class="mono">Or write to <a href="mailto:contact@alex-claudio.com">contact@alex-claudio.com</a></span>
       </div>
       <p class="form-error mono" id="formError" aria-live="polite"></p>
@@ -1408,7 +1484,7 @@ html.reduce .aperture { clip-path: none !important; }
     [1350, 'send-off', 'the send-off']
   ];
   const START = { 6: 840, 8: 780, 10: 765 };
-  const HOURS_WORD = { 6: 'six', 8: 'eight', 10: 'ten' };
+  const HOURS_WORD = { 6: 'Six', 8: 'Eight', 10: 'Ten' };
   let hours = 8, start = START[8], moved = false;
   const dayline = $('#dayline'), win = $('#win'), winLabel = $('#winLabel'), fit = $('#fit');
   const windowNote = $('#windowNote');
@@ -1451,7 +1527,7 @@ html.reduce .aperture { clip-path: none !important; }
     fit.textContent = outside.length === 0
       ? 'Everything on this example day fits inside the window.'
       : 'Inside the window: ' + inside.length + ' of ' + MOMENTS.length + ' moments. Outside it: ' + listJoin(outside) + '.';
-    windowNote.textContent = 'Your window: ' + HOURS_WORD[hours] + ' hours, ' + fmtRange(start, end) + ". I\u2019ll price your proposal around it.";
+    windowNote.textContent = HOURS_WORD[hours] + ' hours with Alex, ' + fmtRange(start, end);
   }
 
   const hourBtns = $$('.hours button');
@@ -1478,12 +1554,14 @@ html.reduce .aperture { clip-path: none !important; }
       const on = Number(b.dataset.h) === h;
       b.setAttribute('aria-checked', String(on));
       b.tabIndex = on ? 0 : -1;
+      if (on) $('#baseTotal').textContent = $('.rate', b).textContent;
     });
+    $('#guideLink').href = '/guide/?h=' + h + '#build';
     drawHourOval(user);
     render();
     if (user) centerWindow(true);
     const sel = $('#fHours');
-    if (sel) { sel.value = String(h); sel.dispatchEvent(new Event('change')); }
+    if (sel && sel.value !== String(h)) { sel.value = String(h); sel.dispatchEvent(new Event('change')); }
   }
   hourBtns.forEach((b) => b.addEventListener('click', () => setHours(Number(b.dataset.h), true)));
   $('.hours').addEventListener('keydown', (e) => {
@@ -1604,15 +1682,44 @@ html.reduce .aperture { clip-path: none !important; }
   const sizeInput = (el) => { el.style.width = Math.max(el.value.length, el.placeholder.length) + 1.4 + 'ch'; };
   const hoursSel = $('#fHours');
   const sizeSelect = () => { hoursSel.style.width = hoursSel.options[hoursSel.selectedIndex].text.length + 2.4 + 'ch'; };
-  hoursSel.addEventListener('change', sizeSelect);
+  hoursSel.addEventListener('change', () => {
+    sizeSelect();
+    if (hoursSel.value !== 'unsure' && Number(hoursSel.value) !== hours) setHours(Number(hoursSel.value), false);
+  });
+  $('#askGallery').addEventListener('click', () => { $('#fGallery').checked = true; });
+  // Suggest the referring channel on tagged links. Couples can change or clear it before sending.
+  const params = new URLSearchParams(location.search);
+  if (params.get('gallery') === '1') $('#fGallery').checked = true;
+  const source = (params.get('utm_source') || '').toLowerCase();
+  const channel = { ig: 'instagram', fb: 'facebook', gbp: 'google' }[source] || source;
+  const referrer = $('#fSource');
+  const suggested = Array.from(referrer.options).find((o) => o.value.toLowerCase().replace(/ /g, '') === channel);
+  if (source && suggested) referrer.value = suggested.value;
   // Older links carry ?collection=essential|signature|heirloom; those were six, eight and ten hours.
-  const legacyHours = { essential: '6', signature: '8', heirloom: '10' }[new URLSearchParams(location.search).get('collection')];
-  if (legacyHours) hoursSel.value = legacyHours;
+  const legacyHours = { essential: '6', signature: '8', heirloom: '10' }[params.get('collection')];
+  if (legacyHours && START[legacyHours]) setHours(Number(legacyHours), false);
   sizeSelect();
-  $$('input', form).forEach((el) => {
+  $$('input:not([type="checkbox"])', form).forEach((el) => {
     sizeInput(el);
     el.addEventListener('input', () => { sizeInput(el); el.classList.remove('bad'); });
   });
+  // Cloudflare Turnstile, when the site has keys for it: an invisible check that shows a question only to suspected bots.
+  let turnstileId = null;
+  if (form.dataset.endpoint) {
+    fetch('/api/form-config').then((res) => (res.ok ? res.json() : {})).then(({ turnstileSiteKey }) => {
+      if (!turnstileSiteKey) return;
+      const box = document.createElement('div');
+      box.className = 'turnstile';
+      $('.sign', form).before(box);
+      const script = document.createElement('script');
+      script.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+      script.async = true;
+      script.addEventListener('load', () => {
+        turnstileId = window.turnstile.render(box, { sitekey: turnstileSiteKey, appearance: 'interaction-only', action: 'contact' });
+      });
+      document.head.appendChild(script);
+    }).catch(() => {});
+  }
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
     const bad = [];
@@ -1633,18 +1740,30 @@ html.reduce .aperture { clip-path: none !important; }
     const endpoint = form.dataset.endpoint;
     if (endpoint) {
       if (form.classList.contains('sending')) return;
+      const proof = turnstileId !== null && window.turnstile ? window.turnstile.getResponse(turnstileId) || '' : null;
+      if (proof === '') {
+        err.textContent = 'One moment, the page is still checking your letter. Please press send again, or write to contact@alex-claudio.com.';
+        return;
+      }
       const send = $('button[type="submit"]', form);
       const data = new URLSearchParams();
       data.set('form-name', 'contact');
       $$('input[name]', form).forEach((el) => { if (!el.hasAttribute('data-fold')) data.set(el.name, el.value.trim()); });
+      if (proof) data.set('cf-turnstile-response', proof);
       data.set('hours', hoursSel.value === 'unsure' ? 'Not sure yet' : hoursSel.options[hoursSel.selectedIndex].text + ' hours');
       const care = $('#fCare').value.trim();
       if (care) data.set('care', care);
+      if (referrer.value) data.set('source', referrer.value);
+      if ($('#fGallery').checked) data.set('message', 'Please include a full wedding gallery in your reply.');
       form.classList.add('sending');
       send.disabled = true;
       err.textContent = 'Sending your letter…';
       let ok = false;
       try {
+        // Let fast autofill submissions finish the server's three-second spam window.
+        const wait = 3050 - performance.now();
+        if (wait > 0) await new Promise(resolve => setTimeout(resolve, Math.ceil(wait)));
+        data.set('t', String(Math.round(performance.now())));
         const res = await fetch(endpoint, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: data.toString() });
         ok = res.ok;
         if (!ok) {
@@ -1655,6 +1774,8 @@ html.reduce .aperture { clip-path: none !important; }
       } catch (e2) {
         err.textContent = 'Your letter did not go through. Please check your connection and try again, or write to contact@alex-claudio.com.';
       }
+      // A Turnstile pass works once, so get a fresh one ready in case they send again.
+      if (proof) window.turnstile.reset(turnstileId);
       form.classList.remove('sending');
       send.disabled = false;
       if (!ok) return;
@@ -1963,7 +2084,7 @@ html.reduce .aperture { clip-path: none !important; }
     const intro = $('#opening');
     let seen = false;
     try { seen = sessionStorage.getItem('ac-day-seen') === '1'; } catch (e) { /* storage unavailable */ }
-    if (!intro || reduce || seen || hashTarget) {
+    if (!intro || lite || seen || hashTarget) {
       if (intro) intro.remove();
       navSig.show();
       startPage(true);

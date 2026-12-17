@@ -5,7 +5,13 @@ const path = require('node:path');
 const express = require('express');
 const { STATUSES, TEXT_LIMITS, safeMessage } = require('./store');
 const { RANGES } = require('./analytics');
+const { cleanFields, cleanTask, cleanTimelineItem, cleanPayment, TIME } = require('./fields');
+const { GALLERY_SLUG } = require('./project');
+const { getGallery: loadGallery } = require('../gallery');
+const { calendarFeed } = require('./ical');
 const { isValidIsoDate, parseWeddingDate } = require('./dates');
+const { KINDS: REMINDER_KINDS, compose: composeReminder, createMailer } = require('./reminders');
+const { priceList, readPrices, usualPrices } = require('../guide');
 
 const ASSETS = path.join(__dirname, 'assets');
 const SESSION_IDLE_MS = 8 * 60 * 60 * 1000;
@@ -17,27 +23,52 @@ const DEVICE_MAX_MS = 180 * 24 * 60 * 60 * 1000;
 const MIN_PASSWORD_LENGTH = 12;
 const FAILED_LOGIN_DELAY_MS = 400;
 const ID = /^\d{1,18}$/;
-const CSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
-const EDITABLE = {
-  names: 'text', email: 'text', phone: 'text', event_date: 'text', wedding_date: 'date', location: 'text',
-  hours: 'text', care: 'text', message: 'text', source: 'text', status: 'status', price: 'money', paid: 'money'
-};
+// Gallery photos (a couple's cover) come from the photo storage's public address, so it may show images too.
+const cspFor = (photoOrigin) => `default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:${photoOrigin ? ` ${photoOrigin}` : ''}; font-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'`;
+const GALLERY_CACHE_MS = 5 * 60 * 1000;
 const SETTINGS = [
   ['ADMIN_PASSWORD', 'Studio sign-in password'],
   ['RAILWAY_VOLUME_MOUNT_PATH', 'Railway volume (where the dashboard keeps its file)'],
   ['STUDIO_DB_PATH', 'Another location for the dashboard\u2019s file (optional)'],
   ['DATABASE_PATH', 'The earlier dashboard\u2019s file (read only)'],
-  ['RESEND_API_KEY', 'Inquiry emails (Resend)'],
+  ['RESEND_API_KEY', 'Inquiry and reminder emails (Resend)'],
+  ['STUDIO_FROM_EMAIL', 'Sender for emails to couples (an address on your domain)'],
   ['CONTACT_TO_EMAIL', 'Inquiry email recipient'],
   ['GOOGLE_SHEET_ID', 'Google Sheet for inquiries'],
-  ['R2_BUCKET_NAME', 'Client gallery storage']
+  ['R2_BUCKET_NAME', 'Client gallery storage'],
+  ['STRIPE_SECRET_KEY', 'Card payments (Stripe)'],
+  ['STRIPE_WEBHOOK_SECRET', 'Stripe payment confirmations (webhook)'],
+  ['OPENROUTER_API_KEY', 'Studio assistant (OpenRouter)'],
+  ['ANTHROPIC_API_KEY', 'Studio assistant (Claude, used when there is no OpenRouter key)']
 ];
-const SHOW_VALUE = new Set(['CONTACT_TO_EMAIL', 'RAILWAY_VOLUME_MOUNT_PATH', 'STUDIO_DB_PATH', 'DATABASE_PATH']);
+const SHOW_VALUE = new Set(['CONTACT_TO_EMAIL', 'STUDIO_FROM_EMAIL', 'RAILWAY_VOLUME_MOUNT_PATH', 'STUDIO_DB_PATH', 'DATABASE_PATH']);
 
 const sha256 = (value) => crypto.createHash('sha256').update(String(value), 'utf8').digest();
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const escapeHtml = (value) => String(value).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const has = (object, key) => Object.prototype.hasOwnProperty.call(object, key);
+const PLAIN_EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+// What the studio's pricing-link form sends: the couple, their prices, a note for their guide, the collection it
+// opens on, and the last day the prices are held (or none).
+function readGuideLinkBody(body) {
+  const b = body && typeof body === 'object' && !Array.isArray(body) ? body : {};
+  const given = b.couple && typeof b.couple === 'object' && !Array.isArray(b.couple) ? b.couple : {};
+  const couple = {};
+  for (const key of ['names', 'email', 'wedding_date', 'location']) if (has(given, key)) couple[key] = given[key];
+  const { fields, error: coupleError } = cleanFields(couple);
+  if (coupleError) return { error: coupleError };
+  if (fields.email && !PLAIN_EMAIL.test(fields.email)) return { error: 'That email doesn\u2019t look right.' };
+  const { prices, error } = readPrices(b.prices);
+  if (error) return { error };
+  if (b.note !== undefined && typeof b.note !== 'string') return { error: 'The note must be text.' };
+  const note = (b.note || '').trim().slice(0, 800);
+  const start = b.start === undefined || b.start === null ? '' : String(b.start);
+  if (start && !has(priceList().collections, start)) return { error: 'Choose one of the collections, or none.' };
+  const heldUntil = b.held_until === undefined || b.held_until === null || b.held_until === '' ? null : b.held_until;
+  if (heldUntil !== null && !isValidIsoDate(heldUntil)) return { error: 'Use a real date for how long the prices are held, or clear it.' };
+  return { couple: fields, link: { prices, note, start, held_until: heldUntil } };
+}
 
 function readCookies(header) {
   const cookies = Object.create(null);
@@ -153,34 +184,6 @@ function volumeFiles(root) {
   return files;
 }
 
-function cleanFields(body) {
-  if (!body || typeof body !== 'object' || Array.isArray(body)) return { error: 'Invalid request.' };
-  const fields = {};
-  for (const [key, kind] of Object.entries(EDITABLE)) {
-    if (!has(body, key)) continue;
-    const value = body[key];
-    if (kind === 'text') {
-      if (value !== null && typeof value !== 'string') return { error: `${key} must be text.` };
-      fields[key] = String(value || '').trim().slice(0, TEXT_LIMITS[key]);
-    } else if (kind === 'date') {
-      if (value === null || value === '') fields[key] = null;
-      else if (isValidIsoDate(value)) fields[key] = value;
-      else return { error: 'Use a real calendar date for the wedding.' };
-    } else if (kind === 'status') {
-      if (!STATUSES.includes(value)) return { error: 'Unknown status.' };
-      fields[key] = value;
-    } else if (kind === 'money') {
-      if (value === null || value === '') fields[key] = null;
-      else {
-        const amount = Number(value);
-        if (!Number.isFinite(amount) || amount < 0 || amount > 10000000) return { error: 'Amounts must be between 0 and 10,000,000.' };
-        fields[key] = Math.round(amount * 100) / 100;
-      }
-    }
-  }
-  return { fields };
-}
-
 const page = (title, bodyClass, body, head = '') => `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -214,7 +217,37 @@ function loginPage(message, disabled) {
 </main>`);
 }
 
-function createAdminRouter({ store = null, env = process.env } = {}) {
+function createAdminRouter({ store = null, env = process.env, assistant = null, getGallery = loadGallery, mailer = null } = {}) {
+  const mail = mailer || createMailer({ env });
+  const publicOrigin = (req) => (env.PUBLIC_ORIGIN || `https://${req.hostname}`).replace(/\/$/, '');
+  const photoOrigin = (() => {
+    const value = String(env.R2_PUBLIC_DOMAIN || '').trim().replace(/\/$/, '');
+    if (!value) return '';
+    try { return new URL(/^https?:\/\//i.test(value) ? value : `https://${value}`).origin; } catch (error) { return ''; }
+  })();
+  const CSP = cspFor(photoOrigin);
+  // What a linked gallery holds, for the couple's page. Looked up at most every five minutes per gallery.
+  const galleryCache = new Map();
+  const gallerySummary = async (slug) => {
+    const cached = galleryCache.get(slug);
+    if (cached && Date.now() - cached.at < GALLERY_CACHE_MS) return cached.value;
+    let value;
+    try {
+      const gallery = await getGallery(slug);
+      const counts = {};
+      for (const category of ['engagement', 'session', 'wedding']) if (gallery[category] && gallery[category].length) counts[category] = gallery[category].length;
+      const firstPhoto = ['wedding', 'engagement', 'session'].map((c) => (gallery[c] || [])[0]).find(Boolean);
+      value = {
+        slug, url: `/gallery/${slug}`, found: true, name: gallery.name, date: gallery.date, counts,
+        hero: gallery.hero || (firstPhoto ? firstPhoto.url : null), hero_position: gallery.heroPosition || null
+      };
+    } catch (error) {
+      value = { slug, url: `/gallery/${slug}`, found: false, reason: error && error.status === 404 ? 'No photos under that name yet.' : 'The photo storage couldn\u2019t be reached.' };
+      if (!(error && error.status === 404)) { galleryCache.delete(slug); return value; }
+    }
+    galleryCache.set(slug, { at: Date.now(), value });
+    return value;
+  };
   const router = express.Router();
   const limiter = createLoginLimiter();
   const sessions = createSessions();
@@ -296,6 +329,22 @@ function createAdminRouter({ store = null, env = process.env } = {}) {
 
   const currentSession = (req) => sessions.get(readCookies(req.headers.cookie)[cookieName(req)]);
 
+  // The calendar feed for phones. Calendar apps can't sign in, so the private key in the address is the
+  // only thing that opens it; making a new address in the dashboard stops the old one.
+  router.get('/feed/:key/weddings.ics', async (req, res) => {
+    if (!store) return res.status(404).type('text').send('Not found');
+    let key;
+    try { key = await store.feedKey(); } catch (error) { return res.status(503).type('text').send('Unavailable'); }
+    const sent = Buffer.from(String(req.params.key || ''));
+    const wanted = Buffer.from(key);
+    if (sent.length !== wanted.length || !crypto.timingSafeEqual(sent, wanted)) {
+      await sleep(FAILED_LOGIN_DELAY_MS);
+      return res.status(404).type('text').send('Not found');
+    }
+    const origin = `https://${req.hostname}`;
+    res.type('text/calendar; charset=utf-8').send(calendarFeed(await store.feedEntries(), origin));
+  });
+
   router.get('/login', (req, res) => {
     if (currentSession(req)) return res.redirect(303, '/admin');
     const password = passwordState(env);
@@ -347,11 +396,13 @@ function createAdminRouter({ store = null, env = process.env } = {}) {
 
   router.get('/', (req, res) => {
     res.send(page('Studio · Alex Claudio', 'studio', '<div id="app"></div>\n<noscript><p class="noscript">The studio dashboard needs JavaScript.</p></noscript>',
-      `<meta name="csrf" content="${escapeHtml(req.studio.csrf)}">\n<script src="/admin/assets/admin.js" defer></script>`));
+      `<meta name="csrf" content="${escapeHtml(req.studio.csrf)}">\n<script src="/contract/contract-doc.js?v=1" defer></script>\n<script src="/contract/signature-pad.js?v=1" defer></script>\n<script src="/portal/questions.js?v=1" defer></script>\n<script src="/admin/assets/admin.js" defer></script>`));
   });
 
   const api = express.Router();
-  api.use(express.json({ limit: '64kb' }));
+  // Small JSON bodies everywhere, except a drawn signature, which is an image.
+  const smallJson = express.json({ limit: '64kb' });
+  api.use((req, res, next) => (req.path === '/signature' ? next() : smallJson(req, res, next)));
   api.use((req, res, next) => {
     if (req.method !== 'GET' && req.method !== 'HEAD' && !csrfOk(req)) return res.status(403).json({ error: 'Please reload the page and try again.' });
     next();
@@ -402,7 +453,7 @@ function createAdminRouter({ store = null, env = process.env } = {}) {
     if (!id) return;
     const found = await store.getInquiry(id);
     if (!found) return res.status(404).json({ error: 'Not found.' });
-    res.json(found);
+    res.json({ ...found, drafts: typeof store.drafts === 'function' ? await store.drafts(id) : [] });
   });
 
   api.patch('/inquiries/:id', async (req, res) => {
@@ -410,7 +461,7 @@ function createAdminRouter({ store = null, env = process.env } = {}) {
     if (!id) return;
     const { fields, error } = cleanFields(req.body);
     if (error) return res.status(400).json({ error });
-    const inquiry = await store.updateInquiry(id, fields);
+    const inquiry = await store.updateInquiry(id, fields, 'you');
     if (!inquiry) return res.status(404).json({ error: 'Not found.' });
     res.json({ inquiry });
   });
@@ -432,11 +483,386 @@ function createAdminRouter({ store = null, env = process.env } = {}) {
     res.status(201).json({ note });
   });
 
+  // The couple's own link to the pricing guide. A package they send from it comes back to this inquiry.
+  api.post('/inquiries/:id/guide-link', async (req, res) => {
+    const id = idParam(req, res);
+    if (!id) return;
+    const link = await store.guideLink(id);
+    if (!link) return res.status(404).json({ error: 'Not found.' });
+    res.json({ code: link.code, path: `/guide/?for=${link.code}`, sent_at: link.sent_at });
+  });
+
+  // The couple's pricing link with everything set for it, and the usual prices to start the form from.
+  api.get('/inquiries/:id/guide-link', async (req, res) => {
+    const id = idParam(req, res);
+    if (!id) return;
+    res.json({ link: await store.guideLinkDetails(id), usual: usualPrices() });
+  });
+
+  // Sets up (or changes) the couple's pricing link. Their names, email, date and place are saved on the inquiry.
+  api.put('/inquiries/:id/guide-link', async (req, res) => {
+    const id = idParam(req, res);
+    if (!id) return;
+    const { couple, link, error } = readGuideLinkBody(req.body);
+    if (error) return res.status(400).json({ error });
+    if (has(couple, 'names') && has(couple, 'email') && !couple.names && !couple.email) return res.status(400).json({ error: 'Add at least the couple\u2019s names or an email.' });
+    if (Object.keys(couple).length && !(await store.updateInquiry(id, couple, 'you'))) return res.status(404).json({ error: 'Not found.' });
+    const saved = await store.saveGuideLink(id, link);
+    if (!saved) return res.status(404).json({ error: 'Not found.' });
+    res.json({ link: saved });
+  });
+
+  // The usual prices, for a new couple's pricing-link form.
+  api.get('/guide-prices', (req, res) => res.json({ usual: usualPrices() }));
+
+  // A pricing link for a couple who isn't in the dashboard yet: they're added, then their link is made.
+  api.post('/guide-links', async (req, res) => {
+    const { couple, link, error } = readGuideLinkBody(req.body);
+    if (error) return res.status(400).json({ error });
+    if (!couple.names && !couple.email) return res.status(400).json({ error: 'Add at least the couple\u2019s names or an email.' });
+    const inquiry = await store.createInquiry({ ...couple, source: 'Pricing link' });
+    const saved = await store.saveGuideLink(inquiry.id, link);
+    res.status(201).json({ inquiry_id: inquiry.id, link: saved });
+  });
+
   api.delete('/notes/:id', async (req, res) => {
     const id = idParam(req, res);
     if (!id) return;
     if (!(await store.deleteNote(id))) return res.status(404).json({ error: 'Not found.' });
     res.status(204).end();
+  });
+
+  api.get('/today', async (req, res) => {
+    const today = await store.today();
+    const drafts = typeof store.draftCounts === 'function' ? await store.draftCounts() : {};
+    for (const need of today.needs) if (need.kind === 'reply' && drafts[need.inquiry_id]) need.draft = true;
+    if (typeof store.contractsWaiting === 'function') {
+      for (const waiting of await store.contractsWaiting()) {
+        const days = Math.floor((Date.now() - Date.parse(waiting.sent_at)) / 86400000);
+        today.needs.push({
+          kind: 'contract', inquiry_id: waiting.inquiry_id, names: waiting.names,
+          text: `Contract sent ${days === 0 ? 'today' : days === 1 ? 'yesterday' : `${days} days ago`}, not signed yet${waiting.viewed ? ' (they opened it)' : ' (not opened)'}.`
+        });
+      }
+    }
+    res.json(today);
+  });
+
+  // Puts back one change from the activity list (the assistant's, or your own).
+  api.post('/activity/:id/undo', async (req, res) => {
+    const id = idParam(req, res);
+    if (!id) return;
+    const result = await store.undoActivity(id);
+    if (result.error) return res.status(result.status || 409).json({ error: result.error });
+    res.json({ ok: true });
+  });
+
+  api.delete('/drafts/:id', async (req, res) => {
+    const id = idParam(req, res);
+    if (!id) return;
+    if (!(await store.discardDraft(id))) return res.status(404).json({ error: 'Not found.' });
+    res.status(204).end();
+  });
+
+  // The studio assistant. Without an OpenRouter or Anthropic key it says how to turn it on.
+  const assistantReady = (res) => {
+    if (assistant && assistant.enabled) return true;
+    res.status(503).json({ error: 'The assistant isn\u2019t set up yet. Add an OPENROUTER_API_KEY (or ANTHROPIC_API_KEY) variable to the website service on Railway.', code: 'no-assistant' });
+    return false;
+  };
+  api.get('/assistant', async (req, res) => {
+    if (!assistant || !assistant.enabled) return res.json({ enabled: false, turns: [] });
+    res.json({ enabled: true, ...(await assistant.transcript()) });
+  });
+  api.post('/assistant', async (req, res) => {
+    if (!assistantReady(res)) return;
+    const message = typeof (req.body || {}).message === 'string' ? req.body.message.trim() : '';
+    if (!message) return res.status(400).json({ error: 'Write something first.' });
+    if (message.length > 4000) return res.status(400).json({ error: 'That\u2019s too long. Keep it under 4,000 characters.' });
+    try {
+      res.json(await assistant.chat(message));
+    } catch (error) {
+      console.error('Studio assistant failed:', safeMessage(error));
+      const status = error && error.status;
+      res.status(502).json({ error: status === 401 ? 'The assistant\u2019s API key on Railway was refused. Check it.'
+        : status === 429 ? 'The model is busy or the account hit its limit. Try again in a minute.'
+          : 'The assistant couldn\u2019t answer just now. Try again.' });
+    }
+  });
+  api.post('/assistant/new', async (req, res) => {
+    if (!assistantReady(res)) return;
+    await assistant.newConversation();
+    res.json({ ok: true });
+  });
+
+  api.get('/board', async (req, res) => {
+    res.json({ cards: await store.board() });
+  });
+
+  api.post('/tasks', async (req, res) => {
+    const { task, error } = cleanTask(req.body, true);
+    if (error) return res.status(400).json({ error });
+    const created = await store.addTask(task);
+    if (!created) return res.status(404).json({ error: 'Not found.' });
+    res.status(201).json({ task: created });
+  });
+
+  api.patch('/tasks/:id', async (req, res) => {
+    const id = idParam(req, res);
+    if (!id) return;
+    const { task, error } = cleanTask(req.body, false);
+    if (error) return res.status(400).json({ error });
+    const updated = await store.updateTask(id, task);
+    if (!updated) return res.status(404).json({ error: 'Not found.' });
+    res.json({ task: updated });
+  });
+
+  api.delete('/tasks/:id', async (req, res) => {
+    const id = idParam(req, res);
+    if (!id) return;
+    if (!(await store.deleteTask(id))) return res.status(404).json({ error: 'Not found.' });
+    res.status(204).end();
+  });
+
+  const feedAddress = (req, key) => `https://${req.hostname}/admin/feed/${key}/weddings.ics`;
+  api.get('/calendar-feed', async (req, res) => {
+    res.json({ url: feedAddress(req, await store.feedKey()) });
+  });
+  api.post('/calendar-feed', async (req, res) => {
+    res.json({ url: feedAddress(req, await store.feedKey(true)) });
+  });
+
+  // One couple's page: the day's timeline, the payment schedule, the gallery and the light on the day.
+  const withGallery = async (project) => ({ ...project, gallery: project.gallery_slug ? await gallerySummary(project.gallery_slug) : null });
+
+  api.get('/inquiries/:id/project', async (req, res) => {
+    const id = idParam(req, res);
+    if (!id) return;
+    const project = await store.project(id);
+    if (!project) return res.status(404).json({ error: 'Not found.' });
+    res.json(await withGallery(project));
+  });
+
+  api.put('/inquiries/:id/gallery', async (req, res) => {
+    const id = idParam(req, res);
+    if (!id) return;
+    let slug = (req.body || {}).slug;
+    slug = typeof slug === 'string' ? slug.trim().toLowerCase().replace(/^.*\/gallery\//, '').replace(/[/?#].*$/, '') : null;
+    if (slug && !GALLERY_SLUG.test(slug)) return res.status(400).json({ error: 'Use the gallery\u2019s name from its link, like renee-alan.' });
+    galleryCache.delete(slug);
+    const project = await store.setGallery(id, slug || null);
+    if (!project) return res.status(404).json({ error: 'Not found.' });
+    res.json(await withGallery(project));
+  });
+
+  api.post('/inquiries/:id/timeline', async (req, res) => {
+    const id = idParam(req, res);
+    if (!id) return;
+    const { item, error } = cleanTimelineItem(req.body, true);
+    if (error) return res.status(400).json({ error });
+    const created = await store.addTimelineItem(id, item);
+    if (!created) return res.status(404).json({ error: 'Not found.' });
+    res.status(201).json({ item: created });
+  });
+
+  api.post('/inquiries/:id/timeline/start', async (req, res) => {
+    const id = idParam(req, res);
+    if (!id) return;
+    const ceremony = String((req.body || {}).ceremony || '');
+    if (!TIME.test(ceremony)) return res.status(400).json({ error: 'Give the ceremony time, like 16:00.' });
+    const project = await store.startTimeline(id, ceremony);
+    if (!project) return res.status(404).json({ error: 'Not found.' });
+    if (project.exists) return res.status(409).json({ error: 'This timeline already has lines. Remove them first to start over.' });
+    res.json(await withGallery(project));
+  });
+
+  api.patch('/timeline/:id', async (req, res) => {
+    const id = idParam(req, res);
+    if (!id) return;
+    const { item, error } = cleanTimelineItem(req.body, false);
+    if (error) return res.status(400).json({ error });
+    const updated = await store.updateTimelineItem(id, item);
+    if (!updated || !updated.id) return res.status(404).json({ error: 'Not found.' });
+    res.json({ item: updated });
+  });
+
+  api.delete('/timeline/:id', async (req, res) => {
+    const id = idParam(req, res);
+    if (!id) return;
+    if (!(await store.deleteTimelineItem(id))) return res.status(404).json({ error: 'Not found.' });
+    res.status(204).end();
+  });
+
+  api.post('/inquiries/:id/payments', async (req, res) => {
+    const id = idParam(req, res);
+    if (!id) return;
+    const { payment, error } = cleanPayment(req.body, true);
+    if (error) return res.status(400).json({ error });
+    const created = await store.addPayment(id, payment);
+    if (!created) return res.status(404).json({ error: 'Not found.' });
+    res.status(201).json({ payment: created });
+  });
+
+  api.post('/inquiries/:id/payments/start', async (req, res) => {
+    const id = idParam(req, res);
+    if (!id) return;
+    const project = await store.startSchedule(id);
+    if (!project) return res.status(404).json({ error: 'Not found.' });
+    if (project.error) return res.status(409).json({ error: project.error });
+    res.json(await withGallery(project));
+  });
+
+  api.patch('/payments/:id', async (req, res) => {
+    const id = idParam(req, res);
+    if (!id) return;
+    const { payment, error } = cleanPayment(req.body, false);
+    if (error) return res.status(400).json({ error });
+    const updated = await store.updatePayment(id, payment);
+    if (!updated) return res.status(404).json({ error: 'Not found.' });
+    res.json({ payment: updated });
+  });
+
+  api.delete('/payments/:id', async (req, res) => {
+    const id = idParam(req, res);
+    if (!id) return;
+    if (!(await store.deletePayment(id))) return res.status(404).json({ error: 'Not found.' });
+    res.status(204).end();
+  });
+
+  // Contracts: made for a couple, filled in here, signed by you, then signed by the couple on their link.
+  api.get('/inquiries/:id/contracts', async (req, res) => {
+    const id = idParam(req, res);
+    if (!id) return;
+    res.json({ contracts: await store.contractsFor(id) });
+  });
+
+  api.post('/inquiries/:id/contracts', async (req, res) => {
+    const id = idParam(req, res);
+    if (!id) return;
+    const contract = await store.createContract(id);
+    if (!contract) return res.status(404).json({ error: 'Not found.' });
+    res.status(201).json({ contract });
+  });
+
+  const contractAnswer = (res, result) => {
+    if (!result) return res.status(404).json({ error: 'Not found.' });
+    if (result.error) return res.status(409).json({ error: result.error, missing: result.missing });
+    return res.json({ contract: result });
+  };
+
+  api.get('/contracts/:id', async (req, res) => {
+    const id = idParam(req, res);
+    if (!id) return;
+    const contract = await store.contract(id);
+    if (!contract) return res.status(404).json({ error: 'Not found.' });
+    const found = await store.getInquiry(contract.inquiry_id);
+    res.json({ contract, couple: found ? { id: found.inquiry.id, names: found.inquiry.names, email: found.inquiry.email } : null });
+  });
+
+  api.patch('/contracts/:id', async (req, res) => {
+    const id = idParam(req, res);
+    if (!id) return;
+    const fields = (req.body || {}).fields;
+    if (!fields || typeof fields !== 'object' || Array.isArray(fields)) return res.status(400).json({ error: 'Invalid request.' });
+    contractAnswer(res, await store.saveContract(id, fields));
+  });
+
+  api.post('/contracts/:id/send', async (req, res) => {
+    const id = idParam(req, res);
+    if (!id) return;
+    contractAnswer(res, await store.sendContract(id));
+  });
+
+  api.post('/contracts/:id/take-back', async (req, res) => {
+    const id = idParam(req, res);
+    if (!id) return;
+    contractAnswer(res, await store.takeBackContract(id));
+  });
+
+  api.delete('/contracts/:id', async (req, res) => {
+    const id = idParam(req, res);
+    if (!id) return;
+    const result = await store.deleteContract(id);
+    if (!result) return res.status(404).json({ error: 'Not found.' });
+    if (result.error) return res.status(409).json({ error: result.error });
+    res.status(204).end();
+  });
+
+  // The couple's own page: its link, and their questionnaire answers.
+  api.get('/inquiries/:id/portal', async (req, res) => {
+    const id = idParam(req, res);
+    if (!id) return;
+    const link = await store.portalLink(id);
+    if (!link) return res.status(404).json({ error: 'Not found.' });
+    res.json({ url: `https://${req.hostname}/couple/${link.token}`, viewed_at: link.viewed_at, questionnaire: await store.questionnaire(id) });
+  });
+
+  api.post('/inquiries/:id/portal/timeline', async (req, res) => {
+    const id = idParam(req, res);
+    if (!id) return;
+    const result = await store.timelineFromQuestionnaire(id);
+    if (result.exists) return res.status(409).json({ error: 'The timeline already has moments. Remove them first to draft it from their answers.' });
+    if (result.error) return res.status(409).json({ error: result.error });
+    res.json(result);
+  });
+
+  // Reminder emails to couples: what's due, what failed and what goes out this week, each with the
+  // email it would send, so it can also go out by hand from your own mail app.
+  const withEmails = (req, list) => {
+    const options = { origin: publicOrigin(req), canPay: Boolean(env.STRIPE_SECRET_KEY) };
+    const add = (item) => ({ ...item, portal_token: undefined, email_preview: composeReminder(item, options) });
+    return { ...list, due: list.due.map(add), failed: list.failed.map(add), upcoming: list.upcoming.map(add) };
+  };
+  const reminderList = async (req) => {
+    let list = await store.reminders();
+    const needLinks = [...list.due, ...list.failed, ...list.upcoming].filter((item) => item.kind !== 'gallery' && !item.portal_token).map((item) => item.inquiry_id);
+    if (needLinks.length) { await store.ensurePortalLinks(needLinks); list = await store.reminders(); }
+    return withEmails(req, list);
+  };
+  api.get('/reminders', async (req, res) => {
+    res.json({ sending: { ready: mail.ready, from: mail.from, reason: mail.reason }, ...(await reminderList(req)) });
+  });
+  api.put('/reminders/settings', async (req, res) => {
+    if (!req.body || typeof req.body.paused !== 'boolean') return res.status(400).json({ error: 'Say whether reminders are paused.' });
+    res.json({ paused: await store.setRemindersPaused(req.body.paused) });
+  });
+  // Skip one, mark one sent by hand, or send one now. Only a reminder on the current list can be acted on.
+  api.post('/reminders/:action', async (req, res) => {
+    const action = req.params.action;
+    if (!['skip', 'sent', 'send'].includes(action)) return res.status(404).json({ error: 'Not found.' });
+    const { inquiry_id: inquiryId, kind, ref = '' } = req.body || {};
+    if (!ID.test(String(inquiryId || '')) || !REMINDER_KINDS[kind] || typeof ref !== 'string') return res.status(400).json({ error: 'Which reminder?' });
+    const list = await reminderList(req);
+    const item = [...list.due, ...list.failed, ...list.upcoming].find((entry) => entry.inquiry_id === String(inquiryId) && entry.kind === kind && entry.ref === ref);
+    if (!item) return res.status(404).json({ error: 'That reminder isn’t waiting any more.' });
+    if (action === 'skip') {
+      await store.recordReminder(inquiryId, kind, ref, 'skipped');
+      return res.json({ ok: true });
+    }
+    if (action === 'sent') {
+      await store.recordReminder(inquiryId, kind, ref, 'sent', { to: item.email, subject: item.email_preview.subject, actor: 'you' });
+      return res.json({ ok: true });
+    }
+    if (!mail.ready) return res.status(409).json({ error: mail.reason });
+    if (!item.can_email) return res.status(409).json({ error: 'There’s no email address for this couple.' });
+    try {
+      await mail.send({ to: item.email, ...item.email_preview });
+    } catch (error) {
+      await store.recordReminder(inquiryId, kind, ref, 'failed', { to: item.email, subject: item.email_preview.subject, error: safeMessage(error) });
+      return res.status(502).json({ error: 'The email didn’t go out. Try again in a moment.' });
+    }
+    await store.recordReminder(inquiryId, kind, ref, 'sent', { to: item.email, subject: item.email_preview.subject, actor: 'you' });
+    res.json({ ok: true });
+  });
+
+  // Your own signature, drawn once and put on every contract you send.
+  api.get('/signature', async (req, res) => {
+    res.json({ signature: await store.photographerSignature() });
+  });
+  api.put('/signature', express.json({ limit: '512kb' }), async (req, res) => {
+    const result = await store.setPhotographerSignature((req.body || {}).signature);
+    if (result.error) return res.status(400).json({ error: result.error });
+    res.json({ ok: true });
   });
 
   api.get('/calendar', async (req, res) => {

@@ -2,11 +2,27 @@
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url>
     <loc>https://alex-claudio.com/</loc>
-    <lastmod>2026-10-06</lastmod>
+    <lastmod>2026-12-17</lastmod>
   </url>
   <url>
     <loc>https://alex-claudio.com/portfolio/</loc>
-    <lastmod>2026-10-06</lastmod>
+    <lastmod>2026-12-17</lastmod>
+  </url>
+  <url>
+    <loc>https://alex-claudio.com/events/</loc>
+    <lastmod>2026-12-17</lastmod>
+  </url>
+  <url>
+    <loc>https://alex-claudio.com/stories/</loc>
+    <lastmod>2026-12-17</lastmod>
+  </url>
+  <url>
+    <loc>https://alex-claudio.com/stories/seabeck-wedding/</loc>
+    <lastmod>2026-12-17</lastmod>
+  </url>
+  <url>
+    <loc>https://alex-claudio.com/stories/lord-hill-farms-wedding/</loc>
+    <lastmod>2026-12-17</lastmod>
   </url>
   <url>
     <loc>https://alex-claudio.com/blog/</loc>
