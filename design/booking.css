@@ -1,0 +1,50 @@
+/* Keep the booking controls specific to the homepage. */
+.menu { overflow-y: auto; }
+.hours .rate { display: block; font: 400 14px/1.6 var(--mono); color: var(--fg2); }
+.hours button[aria-checked="true"] .rate { color: var(--accent); }
+.booking-link { margin: 18px 0; color: var(--fg2); font: 400 13px/1.6 var(--mono); }
+.booking-link a, .notes-side .body a { text-underline-offset: .28em; text-decoration-thickness: 1px; text-decoration-color: var(--accent); }
+.small-print { color: var(--fg2); }
+.album-options { margin-top: 26px; max-width: 560px; }
+.album-options .mono { margin-bottom: 12px; }
+.album-options a { display: flex; justify-content: space-between; align-items: baseline; gap: 18px; padding: 14px 0; border-top: 1px solid var(--rule); text-decoration: none; }
+.album-options a span:last-child { font: 400 14px/1.5 var(--mono); }
+.album-options a:hover, .booking-link a:hover, .notes-side .body a:hover { color: var(--accent); }
+.gallery-request, .referral { display: flex; align-items: center; gap: 12px; min-height: 44px; font: 400 14px/1.5 var(--mono); color: var(--fg2); cursor: pointer; }
+.referral { flex-wrap: wrap; margin: 18px 0 10px; }
+.referral select { min-height: 44px; font: 400 16px/1.5 var(--mono); }
+.gallery-request input[type="checkbox"] { appearance: auto; -webkit-appearance: checkbox; accent-color: var(--accent); flex: 0 0 19px; width: 19px; height: 19px; min-width: 0; margin: 0; cursor: pointer; }
+.gallery-request input:focus-visible { outline: 1.5px solid var(--accent); outline-offset: 4px; }
+
+@media (max-width: 900px) {
+  .intro { display: none; }
+  html.lite .prologue .pin { display: flex; flex-direction: column; padding: var(--nav) var(--gut) 0; }
+  html.lite .plate { order: -2; min-height: 0; height: clamp(190px, 65vw, 430px); margin-top: 0; overflow: hidden; }
+  html.lite .plate-meta { order: -1; margin-top: 4px; align-items: center; }
+  html.lite .plate-ctrl { gap: 8px; }
+  html.lite .plate-ctrl button { min-height: 44px; min-width: 32px; }
+  html.lite .plate-bar { width: 32px; }
+  html.lite .spread { margin-top: 18px; }
+  .spread .kicker { margin-bottom: 14px; color: var(--fg2); }
+  .spread h1 { font-size: clamp(35px, 10.3vw, 64px); margin-bottom: 24px; text-wrap: balance; }
+  .spread .lede { margin-bottom: 22px; }
+  .actions { gap: 20px; }
+  .actions .btn { padding: 0 19px; }
+  .hours { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
+  .hours button { padding: 10px 1px; font-size: clamp(16px, 4.7vw, 21px); color: var(--fg2); }
+  .hours .rate { font-size: 13px; }
+}
+
+@media (max-width: 540px) {
+  .plate-note { display: none; }
+  html.lite .plate-ctrl { width: 100%; gap: 14px; }
+  html.lite .plate-bar { flex: 1; }
+  .hours button { white-space: nowrap; }
+  .actions .btn { font-size: 12px; gap: 7px; }
+  .actions .link { font-size: 12px; }
+  .collections .split-head { margin-bottom: 0; }
+}
+
+@media (max-width: 900px) and (prefers-reduced-motion: no-preference) {
+  html.js .slide.on img { animation: drift 9s linear both; }
+}

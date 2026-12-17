@@ -19,7 +19,7 @@
     12: { name: '12 × 12 in leather album', sub: '40 pages, designed by me', short: 'a 12 × 12 album' }
   };
   const money = (n) => '$' + n.toLocaleString('en-US');
-  // Six hours has no price on the page, so a package with six hours has no total either.
+  // A private guide can still leave the six-hour price for the proposal.
   const PROPOSAL = 'In your proposal';
   const priceLabel = (n) => (n === null ? PROPOSAL : n ? money(n) : 'Included');
   const totalLabel = (n) => (n === null ? PROPOSAL : money(n));
@@ -62,7 +62,7 @@
   if (q.has('a')) state.album = P.albums[q.get('a')] ? q.get('a') : '';
   if (q.has('p')) state.second = q.get('p') === '1';
 
-  // A couple's own link can give them a six-hour price (P.sixHours); otherwise six hours is priced in the proposal.
+  // Six-hour prices are independent of the incremental rate, including on a personal guide.
   const hoursPrice = (h) => (h < P.pricedFromHours ? (Number.isInteger(P.sixHours) ? P.sixHours : null) : P.pricedFrom + (h - P.pricedFromHours) * P.perHour);
   // From eight hours a second photographer can be added for P.secondPhotographer. The collections are priced
   // without one, so every extra hour or extra choice always costs more (tests/guide-links.test.mjs checks this).
@@ -72,7 +72,7 @@
     : hoursPrice(c.hours) + (c.session ? P.session : 0) + (c.album ? P.albums[c.album] : 0) + (c.second ? P.secondPhotographer : 0));
 
   function items() {
-    const rate = state.hours < P.pricedFromHours ? 'The shortest day I book'
+    const rate = state.hours < P.pricedFromHours ? 'With Alex as your sole photographer'
       : money(P.pricedFrom) + ' for ' + WORDS[P.pricedFromHours] + ' hours, then ' + money(P.perHour) + ' an hour';
     const list = [{ key: 'hours', name: 'Wedding day, ' + state.hours + ' hours', sub: rate, price: hoursPrice(state.hours) }];
     if (hasSecond()) list.push({ key: 'second', name: 'Second photographer', sub: 'With me for all ' + WORDS[state.hours] + ' hours', price: P.secondPhotographer });
@@ -364,7 +364,7 @@
 
   function renderLetter() {
     $('#pkgWords').textContent = words();
-    // Six hours has no total, so the letter leaves out what it comes to.
+    // A custom six-hour quote can leave the amount for the proposal.
     $('#pkgCost').hidden = total() === null;
     if (total() !== null) $('#pkgTotal').textContent = money(total());
   }
@@ -473,9 +473,10 @@
         for (let node = walker.nextNode(); node; node = walker.nextNode()) node.nodeValue = node.nodeValue.replace(pattern, (amount) => swaps.get(amount));
       }
     }
-    if (hoursPrice(P.baseHours) !== null) {
-      $$('#build .step-help').forEach((help) => { help.textContent = help.textContent.replace('Six hours is priced in your proposal.', 'Six hours is ' + money(hoursPrice(P.baseHours)) + '.'); });
-    }
+    const six = hoursPrice(P.baseHours);
+    $$('[data-six]').forEach((el) => {
+      el.textContent = six === null ? 'Six hours is priced in your proposal.' : 'Six hours with me start at ' + money(six) + '.';
+    });
     $$('.hour input', builder).forEach((i) => {
       const price = hoursPrice(Number(i.value));
       i.parentElement.querySelector('.hour-p').textContent = price === null ? 'Ask' : money(price);
@@ -531,12 +532,29 @@
     centerWindow(false);
   }
   const showPrices = () => document.documentElement.classList.remove('holding');
-  if (forCode) {
-    fetch('/api/guide/' + forCode + (preview ? '?preview=1' : ''), { headers: { Accept: 'application/json' } })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((couple) => { if (couple) makePersonal(couple); })
-      .catch(() => { /* the ordinary letter still works */ })
-      .finally(showPrices);
+  if (q.has('for')) {
+    // Never send a couple a standard quote while their own terms are loading or unavailable.
+    const sections = $$('.skip, #nav, #main, #bar');
+    const loading = $('#guideLoading');
+    loading.hidden = false;
+    sections.forEach((el) => { el.inert = true; el.style.visibility = 'hidden'; });
+    const unavailable = () => {
+      sections.forEach((el) => { el.style.display = 'none'; });
+      loading.hidden = true;
+      $('#guideUnavailable').hidden = false;
+      $('#retryGuide').addEventListener('click', () => location.reload());
+    };
+    if (!forCode) unavailable();
+    else fetch('/api/guide/' + forCode + (preview ? '?preview=1' : ''), {
+      headers: { Accept: 'application/json' }, signal: window.AbortSignal?.timeout?.(10000)
+    }).then((res) => (res.ok ? res.json() : null))
+      .then((couple) => {
+        if (!couple) return unavailable();
+        loading.hidden = true;
+        makePersonal(couple);
+        sections.forEach((el) => { el.inert = false; el.style.visibility = ''; });
+        showPrices();
+      }).catch(unavailable);
   } else {
     showPrices();
   }
@@ -594,7 +612,6 @@
     const data = new URLSearchParams();
     data.set('form-name', 'contact');
     for (const name of ['names', 'event_date', 'location', 'email', 'company', 'website']) data.set(name, form.elements[name].value.trim());
-    data.set('t', String(Math.round(performance.now())));
     if (proof) data.set('cf-turnstile-response', proof);
     data.set('hours', WORDS[state.hours] + ' hours');
     data.set('collection', matching() || 'Custom package');
@@ -604,6 +621,12 @@
     err.textContent = personal ? 'Sending your package\u2026' : 'Sending your letter\u2026';
     let ok = false;
     try {
+      if (!personal) {
+        // Let fast autofill submissions finish the server's three-second spam window.
+        const wait = 3050 - performance.now();
+        if (wait > 0) await new Promise(resolve => setTimeout(resolve, Math.ceil(wait)));
+        data.set('t', String(Math.round(performance.now())));
+      }
       const res = personal
         ? await sendPackage()
         : await fetch(form.dataset.endpoint, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: data.toString() });

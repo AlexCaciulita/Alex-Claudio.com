@@ -29,14 +29,15 @@
 <link rel="preload" as="image" href="/assets/responsive/guide-hero-road-1600.webp" imagesrcset="/assets/responsive/guide-hero-road-800.webp 800w, /assets/responsive/guide-hero-road-1200.webp 1200w, /assets/responsive/guide-hero-road-1600.webp 1600w, /assets/responsive/guide-hero-road-2000.webp 2000w" imagesizes="100vw">
 <script src="/assets/visits.js?v=2" defer></script>
 <script src="/guide/ink.js?v=1" defer></script>
-<script src="/guide/guide.js?v=10" defer></script>
-<!-- Every price on this page comes from here. Six hours has no price on the page: it is priced in the proposal. The collection cards and hour labels below repeat them as text;
+<script src="/guide/guide.js?v=12" defer></script>
+<!-- The studio and guide share this public price list. The collection cards and hour labels below repeat them as text;
      tests/guide.test.mjs checks that the two agree. -->
 <script type="application/json" id="guide-prices">
 {
   "baseHours": 6,
   "pricedFromHours": 7,
-  "pricedFrom": 4500,
+  "sixHours": 3500,
+  "pricedFrom": 4000,
   "perHour": 500,
   "maxHours": 12,
   "secondFromHours": 8,
@@ -52,6 +53,17 @@
 </script>
 </head>
 <body>
+<p class="build" id="guideLoading" role="status" hidden>Loading your personal prices&hellip;</p>
+<div id="guideUnavailable" role="alert" hidden>
+  <div class="build">
+    <div class="sec-head">
+      <h2>Your personal guide couldn&rsquo;t load.</h2>
+      <p class="body">Please try again or email me for a copy with your prices.</p>
+    </div>
+    <button class="btn" id="retryGuide" type="button">Try again</button>
+    <a class="link" href="mailto:contact@alex-claudio.com">Email Alex</a>
+  </div>
+</div>
 <a class="skip" href="#build">Skip to the package builder</a>
 <div class="grain" aria-hidden="true"></div>
 
@@ -79,7 +91,7 @@
     <div class="cover-copy">
       <h1>What it costs, and <em>what you get.</em></h1>
       <div class="cover-side">
-        <p class="lede">Below is what every wedding includes, and further down you can add hours, an album or an engagement session and watch the total change.</p>
+        <p class="lede"><span data-six>Six hours with me start at $3,500.</span> Choose your hours and see the total before you write.</p>
         <div class="cover-actions">
           <a class="btn btn-light" href="#build">Build your package <span class="arr" aria-hidden="true">&darr;</span></a>
           <a class="link" href="#collections">See the collections</a>
@@ -120,17 +132,17 @@
     <div class="sec-head">
       <p class="chapter-no" data-rise><span>III</span> Collections</p>
       <h2 data-rise>Three places to <em>start.</em></h2>
-      <p class="body" data-rise>Each one costs the same as building it yourself. Pick one and change anything you like further down.</p>
+      <p class="body" data-rise>I photograph every collection myself. Pick the closest fit, then adjust the hours and extras below.</p>
     </div>
     <div class="cards">
       <article class="col-card" data-rise>
         <p class="col-no mono">01</p>
         <h3>Essential</h3>
-        <p class="col-price col-price-word">Priced in your proposal</p>
+        <p class="col-price">$3,500</p>
         <p class="col-hours mono">6 hours</p>
         <p class="col-what">For a smaller wedding, or a day where everything happens close together.</p>
         <ul class="col-list">
-          <li>Six hours of coverage</li>
+          <li>Six hours with Alex as your sole photographer</li>
           <li>Consultation and timeline planning</li>
           <li>All photographs carefully edited</li>
           <li>Private online gallery</li>
@@ -140,11 +152,11 @@
       <article class="col-card col-card-warm" data-rise>
         <p class="col-no mono">02</p>
         <h3>Signature</h3>
-        <p class="col-price">$5,700</p>
+        <p class="col-price">$5,200</p>
         <p class="col-hours mono">8 hours</p>
         <p class="col-what">From getting ready into the reception, with an album to keep.</p>
         <ul class="col-list">
-          <li>Eight hours of coverage</li>
+          <li>Eight hours with Alex</li>
           <li>10 &times; 10 in leather album, 30 pages</li>
           <li>Consultation and timeline planning</li>
           <li>All photographs carefully edited, in a private gallery</li>
@@ -155,11 +167,11 @@
       <article class="col-card" data-rise>
         <p class="col-no mono">03</p>
         <h3>Heirloom</h3>
-        <p class="col-price">$7,500</p>
+        <p class="col-price">$7,000</p>
         <p class="col-hours mono">10 hours</p>
         <p class="col-what">A longer day, an engagement session, and the larger album.</p>
         <ul class="col-list">
-          <li>Ten hours of coverage</li>
+          <li>Ten hours with Alex</li>
           <li>60-minute engagement session</li>
           <li>12 &times; 12 in leather album, 40 pages</li>
           <li>Consultation, timeline planning, editing and a private gallery</li>
@@ -182,15 +194,15 @@
       <form class="controls" id="builder" action="#send">
         <fieldset class="step">
           <legend class="step-head"><span class="step-no">01</span> Hours of coverage</legend>
-          <p class="step-help">Six hours is priced in your proposal. Seven hours is $4,500, then $500 for each extra hour, up to twelve hours in all. From eight hours you can add a second photographer for $1,000.</p>
+          <p class="step-help"><span data-six>Six hours with me start at $3,500.</span> Seven hours cost $4,000, then $500 for each extra hour up to twelve. From eight hours you can add a second photographer for $1,000.</p>
           <div class="hour-row">
-            <label class="hour"><input type="radio" name="hours" value="6"><span class="hour-n">6</span><span class="hour-p">Ask</span></label>
-            <label class="hour"><input type="radio" name="hours" value="7"><span class="hour-n">7</span><span class="hour-p">$4,500</span></label>
-            <label class="hour"><input type="radio" name="hours" value="8" checked><span class="hour-n">8</span><span class="hour-p">$5,000</span></label>
-            <label class="hour"><input type="radio" name="hours" value="9"><span class="hour-n">9</span><span class="hour-p">$5,500</span></label>
-            <label class="hour"><input type="radio" name="hours" value="10"><span class="hour-n">10</span><span class="hour-p">$6,000</span></label>
-            <label class="hour"><input type="radio" name="hours" value="11"><span class="hour-n">11</span><span class="hour-p">$6,500</span></label>
-            <label class="hour"><input type="radio" name="hours" value="12"><span class="hour-n">12</span><span class="hour-p">$7,000</span></label>
+            <label class="hour"><input type="radio" name="hours" value="6"><span class="hour-n">6</span><span class="hour-p">$3,500</span></label>
+            <label class="hour"><input type="radio" name="hours" value="7"><span class="hour-n">7</span><span class="hour-p">$4,000</span></label>
+            <label class="hour"><input type="radio" name="hours" value="8" checked><span class="hour-n">8</span><span class="hour-p">$4,500</span></label>
+            <label class="hour"><input type="radio" name="hours" value="9"><span class="hour-n">9</span><span class="hour-p">$5,000</span></label>
+            <label class="hour"><input type="radio" name="hours" value="10"><span class="hour-n">10</span><span class="hour-p">$5,500</span></label>
+            <label class="hour"><input type="radio" name="hours" value="11"><span class="hour-n">11</span><span class="hour-p">$6,000</span></label>
+            <label class="hour"><input type="radio" name="hours" value="12"><span class="hour-n">12</span><span class="hour-p">$6,500</span></label>
           </div>
           <div class="day-scroll">
             <div class="dayline" id="dayline">
@@ -269,7 +281,7 @@
       <aside class="sheet" id="sheet" aria-labelledby="sheetTitle">
         <p class="sheet-kicker mono" id="sheetTitle">Your package</p>
         <ul class="sheet-lines" id="sheetLines">
-          <li class="line"><span class="l-name">Wedding day, 8 hours<small>$4,500 for seven hours, then $500 an hour</small></span><span class="lead"></span><span class="l-price">$5,000</span></li>
+          <li class="line"><span class="l-name">Wedding day, 8 hours<small>$4,000 for seven hours, then $500 an hour</small></span><span class="lead"></span><span class="l-price">$4,500</span></li>
         </ul>
         <ul class="sheet-always mono" aria-label="Always included">
           <li>Consultation and timeline planning</li>
@@ -278,7 +290,7 @@
         </ul>
         <div class="sheet-total">
           <span class="mono">Estimated total</span>
-          <p class="total" id="total" aria-hidden="true">$5,000</p>
+          <p class="total" id="total" aria-hidden="true">$4,500</p>
           <p class="sr" id="totalStatus" aria-live="polite"></p>
         </div>
         <div class="sheet-match" id="sheetMatch"></div>
@@ -317,7 +329,7 @@
     <div class="qa">
       <details>
         <summary>Will you photograph the wedding yourself?</summary>
-        <p>Yes, and I edit every photograph myself. From eight hours you can add a second photographer for $1,000, so each of you has a photographer while you get ready.</p>
+        <p>Yes. I photograph and edit your wedding myself. For six or seven hours I work alone. From eight hours you can add a second photographer for $1,000 to cover two getting-ready locations or capture another angle of the ceremony.</p>
       </details>
       <details>
         <summary>How many hours do we need?</summary>
@@ -360,7 +372,7 @@
         <p>Hello, Alex.</p>
         <p class="guest">We&rsquo;re <label class="sr" for="fNames">Your names</label><input id="fNames" name="names" required placeholder="your names" autocomplete="name">, and we&rsquo;re getting married on <label class="sr" for="fDate">Wedding date</label><input id="fDate" name="event_date" required placeholder="the date"> in <label class="sr" for="fPlace">Place</label><input id="fPlace" name="location" placeholder="the place">.</p>
         <p class="personal" hidden>We&rsquo;re <span id="personalNames"></span>.</p>
-        <p>We&rsquo;d like <span class="pkg-words" id="pkgWords">eight hours of coverage</span><span id="pkgCost">, which comes to <span class="pkg-total" id="pkgTotal">$5,000</span></span>. <a class="change mono" href="#build">Change it</a></p>
+        <p>We&rsquo;d like <span class="pkg-words" id="pkgWords">eight hours of coverage</span><span id="pkgCost">, which comes to <span class="pkg-total" id="pkgTotal">$4,500</span></span>. <a class="change mono" href="#build">Change it</a></p>
         <p class="guest">You can write back to us at <label class="sr" for="fEmail">Email</label><input id="fEmail" type="email" name="email" required placeholder="your email" autocomplete="email">.</p>
       </div>
       <div class="sign">
@@ -388,7 +400,7 @@
 
 <div class="bar" id="bar" aria-hidden="true">
   <span class="mono">Your package</span>
-  <b id="barTotal">$5,000</b>
+  <b id="barTotal">$4,500</b>
   <a href="#sheet" tabindex="-1">See it <span aria-hidden="true">&darr;</span></a>
 </div>
 </body>

@@ -4,7 +4,7 @@ A beautiful, responsive wedding photography website built with HTML, CSS, and Ja
 
 ## 🎯 Overview
 
-This website presents Alex Claudio Photography as Alex Claudio, a Seattle wedding photographer who photographs every wedding alone. The current collections are Essential (6 hours, priced in the proposal), Signature ($5,700 / 8 hours / 30-page leather album), and Heirloom ($7,500 / 10 hours / 40-page leather album / 60-minute engagement session).
+Alex photographs each base collection himself. Six hours cost $3,500. Each additional hour costs $500. Signature is $5,200 with eight hours and the 10-inch album. Heirloom is $7,000 with ten hours, the 12-inch album and an engagement session. A second photographer is optional from eight hours for $1,000. The public guide and server use the price list in guide/index.html. Existing individual quotes retain their own pricing. Short events and small weddings use /events/. Local features live at /stories/.
 
 The main pages use an image-led luxury wedding presentation in `editorial.css`. `studio.css` and `studio.js` add the art-direction layer (ivory palette, spaced-caps wordmark, full-bleed hero, editorial photo grid, scroll reveals, and a mobile "Check your date" prompt) to pages whose `<body>` has the `atelier` class: the homepage, Collections, and Portfolio. The homepage leads with selected photographs before the studio introduction. Use original studio photographs only; reference sites inform design, not portfolio content or press credentials. The current business name remains in place until a new studio name is selected.
 

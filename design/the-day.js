@@ -620,7 +620,7 @@
     [1350, 'send-off', 'the send-off']
   ];
   const START = { 6: 840, 8: 780, 10: 765 };
-  const HOURS_WORD = { 6: 'six', 8: 'eight', 10: 'ten' };
+  const HOURS_WORD = { 6: 'Six', 8: 'Eight', 10: 'Ten' };
   let hours = 8, start = START[8], moved = false;
   const dayline = $('#dayline'), win = $('#win'), winLabel = $('#winLabel'), fit = $('#fit');
   const windowNote = $('#windowNote');
@@ -663,7 +663,7 @@
     fit.textContent = outside.length === 0
       ? 'Everything on this example day fits inside the window.'
       : 'Inside the window: ' + inside.length + ' of ' + MOMENTS.length + ' moments. Outside it: ' + listJoin(outside) + '.';
-    windowNote.textContent = 'Your window: ' + HOURS_WORD[hours] + ' hours, ' + fmtRange(start, end) + ". I\u2019ll price your proposal around it.";
+    windowNote.textContent = HOURS_WORD[hours] + ' hours with Alex, ' + fmtRange(start, end);
   }
 
   const hourBtns = $$('.hours button');
@@ -690,12 +690,14 @@
       const on = Number(b.dataset.h) === h;
       b.setAttribute('aria-checked', String(on));
       b.tabIndex = on ? 0 : -1;
+      if (on) $('#baseTotal').textContent = $('.rate', b).textContent;
     });
+    $('#guideLink').href = '/guide/?h=' + h + '#build';
     drawHourOval(user);
     render();
     if (user) centerWindow(true);
     const sel = $('#fHours');
-    if (sel) { sel.value = String(h); sel.dispatchEvent(new Event('change')); }
+    if (sel && sel.value !== String(h)) { sel.value = String(h); sel.dispatchEvent(new Event('change')); }
   }
   hourBtns.forEach((b) => b.addEventListener('click', () => setHours(Number(b.dataset.h), true)));
   $('.hours').addEventListener('keydown', (e) => {
@@ -816,12 +818,24 @@
   const sizeInput = (el) => { el.style.width = Math.max(el.value.length, el.placeholder.length) + 1.4 + 'ch'; };
   const hoursSel = $('#fHours');
   const sizeSelect = () => { hoursSel.style.width = hoursSel.options[hoursSel.selectedIndex].text.length + 2.4 + 'ch'; };
-  hoursSel.addEventListener('change', sizeSelect);
+  hoursSel.addEventListener('change', () => {
+    sizeSelect();
+    if (hoursSel.value !== 'unsure' && Number(hoursSel.value) !== hours) setHours(Number(hoursSel.value), false);
+  });
+  $('#askGallery').addEventListener('click', () => { $('#fGallery').checked = true; });
+  // Suggest the referring channel on tagged links. Couples can change or clear it before sending.
+  const params = new URLSearchParams(location.search);
+  if (params.get('gallery') === '1') $('#fGallery').checked = true;
+  const source = (params.get('utm_source') || '').toLowerCase();
+  const channel = { ig: 'instagram', fb: 'facebook', gbp: 'google' }[source] || source;
+  const referrer = $('#fSource');
+  const suggested = Array.from(referrer.options).find((o) => o.value.toLowerCase().replace(/ /g, '') === channel);
+  if (source && suggested) referrer.value = suggested.value;
   // Older links carry ?collection=essential|signature|heirloom; those were six, eight and ten hours.
-  const legacyHours = { essential: '6', signature: '8', heirloom: '10' }[new URLSearchParams(location.search).get('collection')];
-  if (legacyHours) hoursSel.value = legacyHours;
+  const legacyHours = { essential: '6', signature: '8', heirloom: '10' }[params.get('collection')];
+  if (legacyHours && START[legacyHours]) setHours(Number(legacyHours), false);
   sizeSelect();
-  $$('input', form).forEach((el) => {
+  $$('input:not([type="checkbox"])', form).forEach((el) => {
     sizeInput(el);
     el.addEventListener('input', () => { sizeInput(el); el.classList.remove('bad'); });
   });
@@ -871,16 +885,21 @@
       const data = new URLSearchParams();
       data.set('form-name', 'contact');
       $$('input[name]', form).forEach((el) => { if (!el.hasAttribute('data-fold')) data.set(el.name, el.value.trim()); });
-      data.set('t', String(Math.round(performance.now())));
       if (proof) data.set('cf-turnstile-response', proof);
       data.set('hours', hoursSel.value === 'unsure' ? 'Not sure yet' : hoursSel.options[hoursSel.selectedIndex].text + ' hours');
       const care = $('#fCare').value.trim();
       if (care) data.set('care', care);
+      if (referrer.value) data.set('source', referrer.value);
+      if ($('#fGallery').checked) data.set('message', 'Please include a full wedding gallery in your reply.');
       form.classList.add('sending');
       send.disabled = true;
       err.textContent = 'Sending your letter…';
       let ok = false;
       try {
+        // Let fast autofill submissions finish the server's three-second spam window.
+        const wait = 3050 - performance.now();
+        if (wait > 0) await new Promise(resolve => setTimeout(resolve, Math.ceil(wait)));
+        data.set('t', String(Math.round(performance.now())));
         const res = await fetch(endpoint, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: data.toString() });
         ok = res.ok;
         if (!ok) {
@@ -1201,7 +1220,7 @@
     const intro = $('#opening');
     let seen = false;
     try { seen = sessionStorage.getItem('ac-day-seen') === '1'; } catch (e) { /* storage unavailable */ }
-    if (!intro || reduce || seen || hashTarget) {
+    if (!intro || lite || seen || hashTarget) {
       if (intro) intro.remove();
       navSig.show();
       startPage(true);

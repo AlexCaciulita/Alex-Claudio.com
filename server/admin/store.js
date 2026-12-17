@@ -7,7 +7,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { ANALYTICS_MIGRATION, analyticsMethods } = require('./analytics');
 const { isValidIsoDate, parseWeddingDate } = require('./dates');
-const { readPrices } = require('../guide');
+const { readPrices, usualPrices } = require('../guide');
 const { migrateAssistant, assistantMethods } = require('./assistant-store');
 const { migrateProject, projectMethods } = require('./project');
 const { migrateContracts, contractMethods } = require('./contracts');
@@ -93,8 +93,9 @@ function migrateGuideLinks(db) {
   for (const [name, type] of Object.entries(GUIDE_LINK_COLUMNS)) if (!have.has(name)) db.exec(`ALTER TABLE guide_links ADD COLUMN ${name} ${type}`);
 }
 
+// Earlier automatic links did not save a rate sheet. Keep their original terms without rewriting rows.
 const parsePrices = (value) => {
-  if (!value) return null;
+  if (value === null) return { sixHours: null, sevenHours: 4500, perHour: 500, secondPhotographer: 1000, session: 600, album10: 700, album12: 900 };
   // Checked again on the way out, so a saved set that no longer fits the price list falls back to the usual prices.
   try { return readPrices(JSON.parse(value)).prices || null; } catch (error) { return null; }
 };
@@ -460,7 +461,9 @@ function createStore(env = process.env, sqlite) {
     // The couple's own link to the pricing guide, made the first time it's asked for. The code is its only key.
     guideLink: (inquiryId) => use((target) => {
       if (!target.prepare('SELECT id FROM inquiries WHERE id = ?').get(Number(inquiryId))) return null;
-      target.prepare('INSERT OR IGNORE INTO guide_links (code, inquiry_id) VALUES (?, ?)').run(crypto.randomBytes(18).toString('base64url'), Number(inquiryId));
+      // Store today's rates once. Reopening a link must never reprice it.
+      target.prepare('INSERT OR IGNORE INTO guide_links (code, inquiry_id, prices) VALUES (?, ?, ?)')
+        .run(crypto.randomBytes(18).toString('base64url'), Number(inquiryId), JSON.stringify(usualPrices()));
       const row = target.prepare('SELECT code, sent_at FROM guide_links WHERE inquiry_id = ?').get(Number(inquiryId));
       return { code: row.code, sent_at: row.sent_at || null };
     }),
@@ -520,7 +523,7 @@ function createStore(env = process.env, sqlite) {
       try { fields = JSON.parse(row.fields || '{}'); } catch (error) { fields = {}; }
       fields.package = priced.summary;
       const cents = priced.total === null ? null : Math.round(priced.total * 100);
-      // The agreed price follows the package unless it was set by hand. A six-hour package has no total, so
+      // The agreed price follows the package unless it was set by hand. A proposal-only package has no total, so
       // it clears a price that only followed an earlier package, and the next priced package fills it again.
       const setPrice = row.price_cents === null || row.price_cents === row.total_cents;
       target.exec('BEGIN');

@@ -47,8 +47,28 @@ function validSignature(value) {
 
 const hours = (text) => {
   const match = /(\d+(?:\.\d+)?)\s*(?:hours?|hrs?|h\b)/i.exec(String(text || ''));
-  return match ? Number(match[1]) : null;
+  if (match) return Number(match[1]);
+  const word = /^(\w+) hours?$/i.exec(String(text || '').trim());
+  const index = ['six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'].indexOf(word?.[1].toLowerCase());
+  return index < 0 ? null : index + 6;
 };
+
+// Only a priced line in the selected package counts. A question or "no second
+// photographer" in the notes must never promise an extra person in Schedule A.
+function selectedExtras(inquiry, coverage, price) {
+  let fields;
+  try { fields = JSON.parse(inquiry.fields || '{}'); } catch { return {}; }
+  const summary = String(fields?.package || fields?.message || '').split(/\r?\n\r?\n/)[0];
+  const booked = /^(?:Package from the pricing guide\r?\n)?Wedding day, (\d+) hours: /.exec(summary);
+  const total = /^Estimated total: \$([\d,]+)/m.exec(summary);
+  if (Number(booked?.[1]) !== coverage || !total) return {};
+  const quoted = Number(total[1].replace(/,/g, ''));
+  if (price && price !== quoted) return {};
+  return {
+    second: coverage >= 8 && quoted > 4000 && /^Second photographer: \$[1-9][\d,]*$/m.test(summary),
+    engagement: /^Engagement session: (?:\$[\d,]+|included)$/im.test(summary)
+  };
+}
 
 // A new agreement starts from what the dashboard knows about the couple.
 function prefill(inquiry) {
@@ -64,8 +84,9 @@ function prefill(inquiry) {
   values.retainer = price ? Math.round(price * 0.3 * 100) / 100 : 0;
   const coverage = hours(inquiry.hours);
   if (coverage) values.coverage_hours = coverage;
-  if (/second photographer/i.test(inquiry.fields || '')) values.photographers = 2;
-  if (/engagement session/i.test(inquiry.fields || '')) values.engagement_session = 'Yes';
+  const extras = selectedExtras(inquiry, coverage, price);
+  if (extras.second) values.photographers = 2;
+  if (extras.engagement) values.engagement_session = 'Yes';
   return ContractDoc.clean(values);
 }
 

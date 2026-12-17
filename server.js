@@ -24,6 +24,7 @@ const CONTRACT_PAGE = /^\/contract\/([A-Za-z0-9_-]{32})\/?$/;
 const COUPLE_PAGE = /^\/couple\/([A-Za-z0-9_-]{32})\/?$/;
 const PUBLIC_PAGES = new Set([
   '/', '/portfolio/', '/links/', '/lead/', '/guide/', '/blog/', '/privacy/',
+  '/events/', '/stories/', '/stories/seabeck-wedding/', '/stories/lord-hill-farms-wedding/',
   '/blog/seattle-wedding-rain-plan/',
   '/blog/how-many-hours-wedding-photography/',
   '/blog/wedding-photography-timeline/',

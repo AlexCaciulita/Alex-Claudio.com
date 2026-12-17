@@ -85,6 +85,8 @@
       ...lines.slice(1).map((l) => '- ' + l[0] + ': ' + money(l[1])),
       '- Estimated total: ' + money(total) + ' (plus tax)',
       '- ' + Math.round(P.retainer * 100) + '% retainer: ' + money(retainer)].join('\n');
+    const mail = $('emailChoices');
+    if (mail) mail.href = 'mailto:contact@alex-claudio.com?subject=' + encodeURIComponent('Photography coverage for ' + P.dateText) + '&body=' + encodeURIComponent($('summary').value);
     $('copied').textContent = '';
     const session = $('session').checked;
     const key = albumKey(album);

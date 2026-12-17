@@ -11,7 +11,8 @@ const require = createRequire(import.meta.url);
 const { createStore } = require('../server/admin/store');
 const { createApp } = require('../server');
 const ContractDoc = require('../contract/contract-doc');
-const { validSignature } = require('../server/admin/contracts');
+const { validSignature, prefill } = require('../server/admin/contracts');
+const { pricePackage } = require('../server/guide');
 
 const PASSWORD = 'correct horse battery staple';
 const tempDir = () => fs.mkdtempSync(path.join(os.tmpdir(), 'studio-contracts-'));
@@ -45,6 +46,35 @@ test('the agreement fills in its fields, works out the totals, and leaves blanks
   assert.deepEqual(ContractDoc.clean({ package_price: '-5', online_gallery: 'maybe', sneaky: 'x' }).package_price, 0);
   assert.equal(ContractDoc.clean({ online_gallery: 'maybe' }).online_gallery, 'Yes');
   assert.ok(!('sneaky' in ContractDoc.clean({ sneaky: 'x' })), 'unknown fields are dropped');
+});
+
+test('new drafts require a selected, priced second photographer at eight hours or more', () => {
+  const duo = pricePackage({ hours: 8, second: true });
+  const fields = JSON.stringify({ package: duo.summary });
+  const draft = prefill({ hours: duo.hoursText, price_cents: duo.total * 100, fields });
+  assert.equal(draft.coverage_hours, 8);
+  assert.equal(draft.photographers, 2);
+  const message = 'Package from the pricing guide\n' + duo.summary;
+  assert.equal(prefill({ hours: '8 hours', fields: JSON.stringify({ message }) }).photographers, 2);
+  for (const hours of ['six hours', '7 hours', 'eight hours']) {
+    assert.equal(prefill({ hours, price_cents: 400000, fields }).photographers, 1);
+  }
+  assert.equal(prefill({ hours: 'seven hours', fields }).photographers, 1);
+  for (const notes of ['No second photographer', 'Do we need a second photographer?', 'No thanks\nSecond photographer: $1,000']) {
+    const solo = pricePackage({ hours: 8, second: false, notes });
+    const updated = JSON.stringify({ package: solo.summary, message });
+    assert.equal(prefill({ hours: solo.hoursText, fields: updated }).photographers, 1);
+  }
+  assert.equal(ContractDoc.clean({ ...draft, coverage_hours: 6, package_price: 4000, photographers: 2 }).photographers, 2);
+});
+
+test('engagement sessions in draft agreements come from the package, never a question in the notes', () => {
+  for (const session of [true, false]) {
+    const pkg = pricePackage({ hours: 7, session, notes: 'What if we skip the engagement session?' });
+    const draft = prefill({ hours: pkg.hoursText, fields: JSON.stringify({ package: pkg.summary }) });
+    assert.equal(draft.engagement_session, session ? 'Yes' : 'No');
+    assert.equal(draft.photographers, 1);
+  }
 });
 
 test('only a real PNG is accepted as a signature', () => {

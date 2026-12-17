@@ -172,8 +172,9 @@ test('a new website inquiry gets a first pass: the date, a clash check and a dra
       return use(toolUse('d', 'get_guide_link', { id }));
     },
     (params) => {
-      const { url } = JSON.parse(params.messages.at(-1).content[0].content);
-      return use(toolUse('e', 'draft_reply', { id, subject: 'June 12', body: `Hi! June 12 is open. Here is my guide: ${url}\n\nAlex` }));
+      const { url, solo, prices } = JSON.parse(params.messages.at(-1).content[0].content);
+      assert.deepEqual([solo[6], solo[8], solo[10], prices.secondPhotographer], [3500, 4500, 5500, 1000]);
+      return use(toolUse('e', 'draft_reply', { id, subject: 'June 12', body: `June 12 is open. Six hours with me is $3,500. Here is my guide: ${url}\n\nAlex` }));
     },
     say('Lena and Marco asked about June 12, 2027. It is free; a draft is ready.')
   ]);
@@ -282,4 +283,12 @@ test('an OpenRouter error is reported with its status and saves nothing', async 
     await assert.rejects(assistant.chat('hello'), (error) => error.status === 401);
     assert.deepEqual(await store.history(await store.conversation(false, 'openrouter')), []);
   });
+});
+
+test('the first reply gives pricing without sending private material or assuming all events are weddings', () => {
+  assert.match(SYSTEM, /actual dollar amount and hours/);
+  assert.match(SYSTEM, /\$3,500/);
+  assert.match(SYSTEM, /corporate events use \$600/);
+  assert.match(SYSTEM, /Do not send a private gallery link/);
+  assert.doesNotMatch(SYSTEM, /instead of quoting/);
 });
