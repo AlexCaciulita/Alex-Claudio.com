@@ -6,13 +6,13 @@ const root = new URL('../', import.meta.url);
 const read = path => readFileSync(new URL(path, root), 'utf8');
 const origin = 'https://alex-claudio.com';
 const servicePages = ['/events/', '/stories/', '/stories/seabeck-wedding/', '/stories/lord-hill-farms-wedding/'];
-const articles = ['seattle-wedding-rain-plan', 'how-many-hours-wedding-photography', 'wedding-photography-timeline', 'wedding-day-photography-tips', 'seattle-engagement-photos'];
+const articles = ['seattle-wedding-rain-plan', 'how-many-hours-wedding-photography', 'wedding-photography-timeline', 'wedding-day-photography-tips', 'seattle-engagement-photos', 'seattle-wedding-sunset-times'];
 const text = html => html.replace(/<br\s*\/?\s*>/g, ' ').replace(/<[^>]+>/g, '').replace(/&rsquo;/g, '\u2019').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
 const meta = (html, attr, name) => (html.match(new RegExp(`<meta ${attr}="${name}" content="([^"]*)"`)) || [])[1];
 
 test('sitemap lists every search landing page once, with matching canonical and indexable HTML', () => {
   const urls = [...read('sitemap.xml').matchAll(/<loc>([^<]+)<\/loc>/g)].map(match => match[1]);
-  assert.equal(urls.length, 10 + servicePages.length);
+  assert.equal(urls.length, 11 + servicePages.length);
   assert.equal(new Set(urls).size, urls.length);
   for (const route of ['/', '/portfolio/', '/blog/', ...servicePages, ...articles.map(slug => `/blog/${slug}/`), '/links/', '/privacy/']) {
     assert.ok(urls.includes(origin + route), route);
