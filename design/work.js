@@ -112,15 +112,21 @@
   });
   items.forEach((it) => watch(it.el));
 
-  let mode = 'book', filter = 'all';
-  const match = (it) => filter === 'all' || (filter === 'bw' ? it.d.bw : it.d.cat === filter);
-  const COUNTS = {
-    all: items.length,
-    wedding: items.filter((i) => i.d.cat === 'wedding').length,
-    engagement: items.filter((i) => i.d.cat === 'engagement').length,
-    bw: items.filter((i) => i.d.bw).length
-  };
-  $$('[data-count]').forEach((el) => { el.textContent = COUNTS[el.dataset.count]; });
+  // Keep the original frame numbers when a photograph appears in more than one selection.
+  const byFrame = new Map(items.map(it => [it.d.n, it]));
+  const select = frames => frames.split(' ').map(n => byFrame.get(n));
+  const sets = new Map([
+    ['highlights', select('06 05 12 29 03 51 10 25 28 31 42 38 23 15 64 52')],
+    ['indoors', select('54 11 20 05 12 32 15 14 52')],
+    ['all', items],
+    ['wedding', items.filter(it => it.d.cat === 'wedding')],
+    ['engagement', items.filter(it => it.d.cat === 'engagement')],
+    ['bw', items.filter(it => it.d.bw)]
+  ]);
+  const requested = new URLSearchParams(location.search).get('view');
+  let mode = 'book', filter = sets.has(requested) ? requested : 'highlights';
+  let readingOrder = [];
+  $$('[data-count]').forEach(el => { el.textContent = sets.get(el.dataset.count).length; });
 
   // Book: justified rows that keep every photograph's shape, with a few full-width plates for rhythm.
   function bookLayout(list, W) {
@@ -224,8 +230,16 @@
 
   function applyLayout(animate) {
     const W = gallery.clientWidth;
-    const list = items.filter(match);
+    const list = sets.get(filter);
     const L = mode === 'book' ? bookLayout(list, W) : sheetLayout(list, W);
+    // Wide plates can fall after a row. Keep keyboard and lightbox order aligned with the page.
+    const order = Array.from(L.rects.keys());
+    if (order.length !== readingOrder.length || order.some((it, i) => it !== readingOrder[i])) {
+      const active = document.activeElement;
+      for (const it of order) gallery.insertBefore(it.el, capLayer);
+      if (order.some(it => it.el === active)) active.focus({ preventScroll: true });
+      readingOrder = order;
+    }
     const motion = animate && !reduce;
     gallery.classList.toggle('book', mode === 'book');
     gallery.classList.toggle('sheet', mode === 'sheet');
@@ -319,7 +333,7 @@
   }
   const status = $('#status');
   const announce = () => {
-    const n = items.filter(match).length;
+    const n = sets.get(filter).length;
     status.textContent = 'Showing ' + n + ' photographs, laid out as a ' + (mode === 'book' ? 'book' : 'contact sheet') + '.';
   };
   const headEl = $('.work-head'), wrapEl = $('#galleryWrap');
@@ -341,6 +355,12 @@
   }
   function setFilter(f, user) {
     filter = f;
+    if (user) {
+      const url = new URL(location.href);
+      if (f === 'highlights') url.searchParams.delete('view');
+      else url.searchParams.set('view', f);
+      history.replaceState(history.state, '', url);
+    }
     filterBtns.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.filter === f)));
     filterOval = oval(filterBtns.find((b) => b.dataset.filter === f), filterOval, user, f.length + 2);
     applyLayout(user);
@@ -476,7 +496,7 @@
     }
   }
   function lbOpen(el) {
-    group = items.filter((i) => i.shown).map((i) => i.el);
+    group = readingOrder.map(it => it.el);
     gi = Math.max(0, group.indexOf(el));
     lastFocus = document.activeElement;
     lb.hidden = false;
@@ -572,7 +592,7 @@
     if (gr.top > innerHeight * 0.55 || gr.bottom < innerHeight * 0.45) { frameCount.classList.add('off'); return; }
     const local = mid - gr.top;
     let best = null, bd = Infinity, bi = 0, n = 0;
-    for (const it of items) {
+    for (const it of readingOrder) {
       if (!it.shown || !it.rect) continue;
       const c = it.rect.y + it.rect.h / 2;
       const dd = Math.abs(c - local) + Math.abs(it.rect.x + it.rect.w / 2 - gr.width / 2) * 0.05;
@@ -605,7 +625,7 @@
   /* ---------- Start ---------- */
 
   setView('book', false);
-  setFilter('all', false);
+  setFilter(filter, false);
   announce();
   if (reduce) navSig.show(); else navSig.play({ duration: 1300, delay: 150, lift: 45 });
   requestAnimationFrame(() => {
