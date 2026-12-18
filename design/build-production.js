@@ -47,7 +47,8 @@ const ARTICLES = {
 
 const PAGES = [
   {
-    study: 'index.html', out: 'index.html', url: '/', type: 'website', image: '/Portofolio/hero_upscaled.jpg',
+    study: 'index.html', out: 'index.html', url: '/', type: 'website', image: '/Portofolio/5DM34020.jpg',
+    imageAlt: 'Newlyweds on a pebble beach beside red poppies',
     title: 'Seattle Wedding Photographer | Alex Claudio Photography',
     description: 'Seattle wedding photography with Alex from $3,500 for six hours. Explore real weddings, request a full gallery and check your date. Event coverage from $600.',
     ld: {
@@ -56,7 +57,7 @@ const PAGES = [
       '@id': ORIGIN + '/#business',
       name: 'Alex Claudio Photography',
       url: ORIGIN + '/',
-      image: ORIGIN + '/Portofolio/hero_upscaled.jpg',
+      image: ORIGIN + '/Portofolio/5DM34020.jpg',
       email: 'contact@alex-claudio.com',
       sameAs: ['https://www.instagram.com/alexclaudiophotography/'],
       description: 'Wedding photography in Seattle, the Pacific Northwest and Europe.',
@@ -67,9 +68,10 @@ const PAGES = [
     }
   },
   {
-    study: 'work/index.html', out: 'portfolio/index.html', url: '/portfolio/', type: 'website', image: '/assets/home/faq-craft-1600.jpg',
+    study: 'work/index.html', out: 'portfolio/index.html', url: '/portfolio/', type: 'website', image: '/Portofolio/resized222.jpg',
+    imageAlt: 'Newlyweds walking through a crowd holding sparklers and umbrellas in the rain',
     title: 'Seattle Wedding Photography Portfolio | Alex Claudio',
-    description: 'Explore the wedding portfolio of Alex Claudio Photography, a wedding photographer based in Seattle and serving the Pacific Northwest.'
+    description: 'Browse Seattle weddings and engagements, from quiet moments getting ready to a sparkler exit in the rain. Ask Alex for a full gallery like your wedding.'
   },
   {
     study: 'journal/index.html', out: 'blog/index.html', url: '/blog/', type: 'website', image: '/assets/blog/rain-window.jpg',
@@ -143,6 +145,7 @@ for (const page of PAGES) {
     `<meta property="og:description" content="${esc(page.description)}">`,
     `<meta property="og:url" content="${canonical}">`,
     `<meta property="og:image" content="${image}">`,
+    ...(page.imageAlt ? [`<meta property="og:image:alt" content="${esc(page.imageAlt)}">`, `<meta name="twitter:image:alt" content="${esc(page.imageAlt)}">`] : []),
     `<meta property="og:locale" content="en_US">`,
     ...(page.type === 'article' ? [`<meta property="article:published_time" content="${page.published}">`, `<meta property="article:modified_time" content="${page.modified}">`] : []),
     `<meta name="twitter:card" content="summary_large_image">`,

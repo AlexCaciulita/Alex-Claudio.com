@@ -1,6 +1,6 @@
 /* Work page: builds on the shared study styles (the-day.css). */
 
-.work-head { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, .95fr); gap: 4vh 5vw; align-items: end; padding: calc(var(--nav) + 14vh) var(--gut) 8vh; }
+.work-head { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, .95fr); gap: 4vh 5vw; align-items: end; padding: calc(var(--nav) + 8vh) var(--gut) 5vh; }
 .work-title h1 { font-size: clamp(72px, 11vw, 184px); line-height: .88; letter-spacing: -.035em; margin-bottom: 30px; }
 .work-title .lede { max-width: 40ch; }
 .work-controls { display: flex; flex-direction: column; gap: 22px; align-items: flex-start; padding-bottom: 12px; }
@@ -51,12 +51,12 @@ html.js .item:not(.in) img { filter: sepia(.6) brightness(1.45) contrast(.5) sat
 html.lb-on .frame-count { opacity: 0; }
 
 @media (max-width: 900px) {
-  .work-head { grid-template-columns: 1fr; padding: calc(var(--nav) + 7vh) var(--gut) 5vh; }
+  .work-head { grid-template-columns: minmax(0,1fr); gap: 20px; padding: calc(var(--nav) + 4vh) var(--gut) 3vh; }
   .work-title h1 { font-size: clamp(64px, 21vw, 110px); }
   .views-note, .frame-count, .strip .edge { display: none; }
-  .filters { flex-wrap: nowrap; overflow-x: auto; max-width: calc(100vw - var(--gut)); scrollbar-width: none; padding-right: var(--gut); }
-  .filters::-webkit-scrollbar { display: none; }
-  .filters button { white-space: nowrap; }
+  .work-controls { gap: 10px; padding-bottom: 0; }
+  .filters { margin-left: -8px; gap: 0 3px; }
+  .filters button { white-space: nowrap; font-size: 12px; min-height: 44px; padding: 8px; }
   .work-gallery { padding: 0 var(--gut) 10vh; }
   .work-cta { padding: 12vh var(--gut) 10vh; }
 }
