@@ -10,7 +10,8 @@ const { GUIDE_CODE, pricePackage, readChoice } = require('./server/guide');
 const { createAdminRouter } = require('./server/admin');
 const { createAssistant } = require('./server/admin/assistant');
 const { createPayments } = require('./server/payments');
-const { createMailer, startReminders } = require('./server/admin/reminders');
+const { parseWeddingDate } = require('./server/admin/dates');
+const { createIntake, installIntake, startSales } = require('./server/admin/sales-intake');
 const { createStore, safeMessage } = require('./server/admin/store');
 const { createRateLimit, isBot, readGuideEvent, readTime, readView } = require('./server/analytics');
 
@@ -101,9 +102,16 @@ function createApp(options = {}) {
   const assistant = createAssistant({ store, env, client: options.anthropic || null });
   // A website letter is saved, and then the assistant does the first pass on it: the date, a clash check, a draft reply.
   const saveInquiry = store
-    ? (formName, data) => store.insertInquiry(formName, data)
+    ? (formName, data) => Promise.resolve().then(async () => {
+        if (formName === 'contact' && store.recordWebReply) {
+          const body = [data.message, data.care, data.hours && 'Coverage · ' + data.hours, data.location].filter(Boolean).join('\n').slice(0, 8000);
+          const linked = await store.recordWebReply(String(data.email || ''), parseWeddingDate(data.event_date), body, 'Website');
+          if (linked) return null;
+        }
+        return store.insertInquiry(formName, data);
+      })
       .then((id) => {
-        if (assistant && assistant.enabled && formName === 'contact') {
+        if (id && assistant && assistant.enabled && formName === 'contact') {
           assistant.triage(id).catch((error) => console.error('The assistant\u2019s first pass failed:', safeMessage(error)));
         }
         return id;
@@ -499,7 +507,10 @@ function createApp(options = {}) {
   });
 
   // The private studio dashboard: sign-in, inquiries, calendar and older records.
-  app.use('/admin', createAdminRouter({ store, env, assistant, mailer: options.mailer }));
+  const intake = createIntake(store, env, options.salesFetch);
+  app.locals.intake = intake;
+  installIntake(app, store, env);
+  app.use('/admin', createAdminRouter({ store, env, assistant, mailer: options.mailer, intake }));
 
   // A couple's own proposal page, /for/<couple>/, is shared by link only: never indexed, and the address isn't
   // passed on to the sites it links to.
@@ -536,20 +547,16 @@ function createApp(options = {}) {
 if (require.main === module) {
   const port = Number(process.env.PORT) || 3000;
   const store = createStore(process.env);
-  const server = createApp({ store }).listen(port, '0.0.0.0', () => {
+  const app = createApp({ store });
+  const server = app.listen(port, '0.0.0.0', () => {
     console.log(`Alex Claudio site listening on port ${port}`);
   });
   if (store) {
     store.ready()
       .then(() => {
         console.log('Studio database ready');
-        // Reminder emails to couples. Without a sender on the studio's domain they wait on the Today page.
-        const mailer = createMailer({ env: process.env });
-        if (!mailer.ready) console.log(`Reminder emails wait for you on Today: ${mailer.reason}`);
-        startReminders({
-          store, mailer, origin: (process.env.PUBLIC_ORIGIN || 'https://alex-claudio.com').replace(/\/$/, ''),
-          canPay: Boolean(process.env.STRIPE_SECRET_KEY), timeZone: process.env.STUDIO_TIMEZONE || 'America/Los_Angeles'
-        });
+        // Only prepare drafts. Customer delivery is an authenticated dashboard action.
+        startSales(store, app.locals.intake);
       })
       .catch((error) => console.error('Studio database is not ready yet:', safeMessage(error)));
   }

@@ -12,8 +12,9 @@ const { migrateAssistant, assistantMethods } = require('./assistant-store');
 const { migrateProject, projectMethods } = require('./project');
 const { migrateContracts, contractMethods } = require('./contracts');
 const { migratePortal, portalMethods } = require('./portal');
+const { migrateSales, salesMethods } = require('./sales');
 const { migrateReminders, reminderMethods } = require('./reminders');
-const { migrateWork, workMethods, syncTasks, logActivity, describeChange, stageOf, parseTags } = require('./work');
+const { migrateWork, addDays, workMethods, syncTasks, logActivity, describeChange, stageOf, parseTags } = require('./work');
 
 const STATUSES = ['new', 'replied', 'booked', 'not_booked'];
 const TEXT_LIMITS = { names: 300, email: 300, phone: 100, event_date: 200, location: 300, hours: 300, care: 1000, message: 5000, source: 300 };
@@ -228,6 +229,14 @@ function createStore(env = process.env, sqlite) {
     const handle = new DatabaseSync(paths.file);
     try {
       handle.exec('PRAGMA busy_timeout = 5000; PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL;');
+      // Capture the existing studio before its first sales migration, including committed WAL pages.
+      const hasTable = handle.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?");
+      if (hasTable.get('inquiries') && !hasTable.get('sales')) {
+        fs.mkdirSync(paths.backups, { recursive: true });
+        const snapshot = path.join(paths.backups, 'before-sales-' + crypto.randomUUID() + '.sqlite');
+        handle.prepare('VACUUM INTO ?').run(snapshot);
+        console.log('Studio snapshot created before sales migration');
+      }
       handle.exec(MIGRATION);
       migrateGuideLinks(handle);
       handle.exec(ANALYTICS_MIGRATION);
@@ -237,6 +246,10 @@ function createStore(env = process.env, sqlite) {
       migratePortal(handle);
       migrateReminders(handle);
       migrateAssistant(handle);
+      migrateSales(handle);
+      // Leave imported conversations paused unless Alex records a new reply.
+      handle.exec(`INSERT OR IGNORE INTO sales(inquiry_id,step,paused)
+        SELECT id,1,1 FROM inquiries WHERE status='replied'`);
     } catch (error) {
       handle.close();
       throw error;
@@ -532,6 +545,12 @@ function createStore(env = process.env, sqlite) {
           .run(priced.hoursText, JSON.stringify(fields), ...(setPrice ? [cents] : []), row.id);
         target.prepare(`UPDATE guide_links SET sent_at = ${NOW}, total_cents = ? WHERE code = ?`).run(cents, String(code));
         target.prepare('INSERT INTO notes (inquiry_id, body) VALUES (?, ?)').run(row.id, `Sent a package from the pricing guide.\n${priced.summary}`);
+        if (target.prepare("SELECT 1 FROM inquiries WHERE id=? AND status IN ('new','replied')").get(row.id)) {
+          target.prepare("UPDATE inquiries SET status='new' WHERE id=?").run(row.id);
+          target.prepare('UPDATE sales SET step=0,due=NULL,revision=revision+1 WHERE inquiry_id=?').run(row.id);
+          target.prepare("DELETE FROM sales_messages WHERE inquiry_id=? AND state='draft'").run(row.id);
+          target.prepare("INSERT INTO sales_messages(inquiry_id,channel,kind,state,recipient,subject,body,at) VALUES(?,'Guide','Package selected','received',?,'',?,?)").run(row.id,row.email,priced.summary,new Date().toISOString());
+        }
         logActivity(target, { inquiryId: row.id, actor: 'website', kind: 'guide', summary: cents === null
           ? `${row.names || 'The couple'} sent a package from the pricing guide: ${priced.hoursText}, priced in the proposal`
           : `${row.names || 'The couple'} sent a ${fmtDollars(cents)} package from the pricing guide` });
@@ -570,6 +589,10 @@ function createStore(env = process.env, sqlite) {
         if (Object.keys(changed).length) {
           const sets = Object.keys(changed).map((column) => `${quoteIdent(column)} = ?`);
           target.prepare(`UPDATE inquiries SET ${sets.join(', ')}, updated_at = ${NOW} WHERE id = ?`).run(...Object.values(changed), Number(id));
+          if (changed.status === 'replied') {
+            target.prepare("INSERT INTO sales(inquiry_id,step,due,paused) VALUES(?,1,?,0) ON CONFLICT(inquiry_id) DO UPDATE SET step=1,due=excluded.due")
+              .run(Number(id),addDays(todayIn(paths.timeZone),2));
+          }
           syncTasks(target, id, todayIn(paths.timeZone));
           const summary = describeChange(before, changed);
           if (summary) logActivity(target, { inquiryId: id, actor, kind: 'change', summary, before: was, after: changed });
@@ -672,6 +695,7 @@ function createStore(env = process.env, sqlite) {
     ...contractMethods({ use }),
     ...portalMethods({ use, timeZone: paths.timeZone }),
     ...reminderMethods({ use, timeZone: paths.timeZone }),
+    ...salesMethods({ use, timeZone: paths.timeZone }),
 
     close: async () => {
       if (timer) clearInterval(timer);

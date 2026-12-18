@@ -11,6 +11,8 @@ const { getGallery: loadGallery } = require('../gallery');
 const { calendarFeed } = require('./ical');
 const { isValidIsoDate, parseWeddingDate } = require('./dates');
 const { KINDS: REMINDER_KINDS, compose: composeReminder, createMailer } = require('./reminders');
+const { mountSales, createIntake } = require('./sales-intake');
+const { hash } = require('./sales');
 const { priceList, readPrices, usualPrices } = require('../guide');
 
 const ASSETS = path.join(__dirname, 'assets');
@@ -194,6 +196,7 @@ const page = (title, bodyClass, body, head = '') => `<!DOCTYPE html>
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
 <link rel="stylesheet" href="/assets/fonts/the-day.css">
 <link rel="stylesheet" href="/admin/assets/admin.css">
+<link rel="stylesheet" href="/admin/assets/studio.css">
 ${head}
 </head>
 <body class="${bodyClass}">
@@ -217,7 +220,7 @@ function loginPage(message, disabled) {
 </main>`);
 }
 
-function createAdminRouter({ store = null, env = process.env, assistant = null, getGallery = loadGallery, mailer = null } = {}) {
+function createAdminRouter({ store = null, env = process.env, assistant = null, getGallery = loadGallery, mailer = null, intake = createIntake(store,env) } = {}) {
   const mail = mailer || createMailer({ env });
   const publicOrigin = (req) => (env.PUBLIC_ORIGIN || `https://${req.hostname}`).replace(/\/$/, '');
   const photoOrigin = (() => {
@@ -325,6 +328,8 @@ function createAdminRouter({ store = null, env = process.env, assistant = null, 
   });
 
   router.get('/assets/admin.css', (req, res) => res.type('text/css').sendFile(path.join(ASSETS, 'admin.css'), { cacheControl: false }));
+  router.get('/assets/studio.css', (req,res)=>res.type('text/css').sendFile(path.join(ASSETS,'studio.css'),{cacheControl:false}));
+  router.get('/assets/sales.js', (req,res)=>res.type('application/javascript').sendFile(path.join(ASSETS,'sales.js'),{cacheControl:false}));
   router.get('/assets/admin.js', (req, res) => res.type('application/javascript').sendFile(path.join(ASSETS, 'admin.js'), { cacheControl: false }));
 
   const currentSession = (req) => sessions.get(readCookies(req.headers.cookie)[cookieName(req)]);
@@ -396,7 +401,7 @@ function createAdminRouter({ store = null, env = process.env, assistant = null, 
 
   router.get('/', (req, res) => {
     res.send(page('Studio · Alex Claudio', 'studio', '<div id="app"></div>\n<noscript><p class="noscript">The studio dashboard needs JavaScript.</p></noscript>',
-      `<meta name="csrf" content="${escapeHtml(req.studio.csrf)}">\n<script src="/contract/contract-doc.js?v=1" defer></script>\n<script src="/contract/signature-pad.js?v=1" defer></script>\n<script src="/portal/questions.js?v=1" defer></script>\n<script src="/admin/assets/admin.js" defer></script>`));
+      `<meta name="csrf" content="${escapeHtml(req.studio.csrf)}">\n<script src="/contract/contract-doc.js?v=1" defer></script>\n<script src="/contract/signature-pad.js?v=1" defer></script>\n<script src="/portal/questions.js?v=1" defer></script>\n<script src="/admin/assets/sales.js" defer></script>\n<script src="/admin/assets/admin.js" defer></script>`));
   });
 
   const api = express.Router();
@@ -433,6 +438,8 @@ function createAdminRouter({ store = null, env = process.env, assistant = null, 
     if (!ID.test(id)) { res.status(404).json({ error: 'Not found.' }); return null; }
     return id;
   };
+
+  mountSales(api, { store, mail, intake });
 
   api.get('/inquiries', async (req, res) => {
     const q = String(req.query.q || '').trim().slice(0, 200);
@@ -534,6 +541,20 @@ function createAdminRouter({ store = null, env = process.env, assistant = null, 
 
   api.get('/today', async (req, res) => {
     const today = await store.today();
+    if(store.salesQueue) {
+      const rows=await store.salesQueue();
+      today.sales = {reply:0,follow:0,waiting:0,check:0,booked:0,total:0};
+      for(const item of rows) {
+        if(Object.hasOwn(today.sales,item.stage))today.sales[item.stage]++;
+        if(item.status==='booked') today.sales.booked++;
+        if(!['paused','closed'].includes(item.stage)) today.sales.total++;
+      }
+      today.needs=today.needs.filter(n=>!['followup','reply'].includes(n.kind));
+      for (const item of rows.filter(i=>['reply','follow','check'].includes(i.stage)).reverse()) {
+        today.needs.unshift({kind:'sales',inquiry_id:item.id,names:item.names||item.email,
+          text:item.stage==='check'?'Confirm delivery before retrying.':item.kind+' · '+item.source});
+      }
+    }
     const drafts = typeof store.draftCounts === 'function' ? await store.draftCounts() : {};
     for (const need of today.needs) if (need.kind === 'reply' && drafts[need.inquiry_id]) need.draft = true;
     if (typeof store.contractsWaiting === 'function') {
@@ -808,9 +829,13 @@ function createAdminRouter({ store = null, env = process.env, assistant = null, 
 
   // Reminder emails to couples: what's due, what failed and what goes out this week, each with the
   // email it would send, so it can also go out by hand from your own mail app.
+  const sendingReminders = new Set();
   const withEmails = (req, list) => {
     const options = { origin: publicOrigin(req), canPay: Boolean(env.STRIPE_SECRET_KEY) };
-    const add = (item) => ({ ...item, portal_token: undefined, email_preview: composeReminder(item, options) });
+    const add = (item) => {
+      const preview=composeReminder(item, options);
+      return {...item,portal_token:undefined,email_preview:preview,review:hash([item.key,item.email,preview,item.attempts,item.error])};
+    };
     return { ...list, due: list.due.map(add), failed: list.failed.map(add), upcoming: list.upcoming.map(add) };
   };
   const reminderList = async (req) => {
@@ -835,6 +860,7 @@ function createAdminRouter({ store = null, env = process.env, assistant = null, 
     const list = await reminderList(req);
     const item = [...list.due, ...list.failed, ...list.upcoming].find((entry) => entry.inquiry_id === String(inquiryId) && entry.kind === kind && entry.ref === ref);
     if (!item) return res.status(404).json({ error: 'That reminder isn’t waiting any more.' });
+    if(sendingReminders.has(item.key))return res.status(409).json({error:'This reminder is already being sent.'});
     if (action === 'skip') {
       await store.recordReminder(inquiryId, kind, ref, 'skipped');
       return res.json({ ok: true });
@@ -845,13 +871,20 @@ function createAdminRouter({ store = null, env = process.env, assistant = null, 
     }
     if (!mail.ready) return res.status(409).json({ error: mail.reason });
     if (!item.can_email) return res.status(409).json({ error: 'There’s no email address for this couple.' });
+    if(list.paused || item.day>list.today || req.body.approve!==true || req.body.review!==item.review)
+      return res.status(409).json({error:'Read and approve the current reminder before sending.'});
+    sendingReminders.add(item.key);
     try {
-      await mail.send({ to: item.email, ...item.email_preview });
-    } catch (error) {
-      await store.recordReminder(inquiryId, kind, ref, 'failed', { to: item.email, subject: item.email_preview.subject, error: safeMessage(error) });
-      return res.status(502).json({ error: 'The email didn’t go out. Try again in a moment.' });
+      try {
+        await mail.send({ to: item.email, ...item.email_preview, idempotencyKey: hash([item.key, item.email, item.email_preview]) });
+      } catch (error) {
+        await store.recordReminder(inquiryId, kind, ref, 'failed', { to: item.email, subject: item.email_preview.subject, error: safeMessage(error) });
+        return res.status(502).json({ error: 'Delivery unconfirmed. Check the provider before retrying.' });
+      }
+      await store.recordReminder(inquiryId, kind, ref, 'sent', { to: item.email, subject: item.email_preview.subject, actor: 'you' });
+    } finally {
+      sendingReminders.delete(item.key);
     }
-    await store.recordReminder(inquiryId, kind, ref, 'sent', { to: item.email, subject: item.email_preview.subject, actor: 'you' });
     res.json({ ok: true });
   });
 
