@@ -1,7 +1,4 @@
-// Emails that go to couples on their own: a nudge about the questionnaire eight weeks out and again at
-// five, a heads-up ten days before a payment is due, and a note when their gallery is delivered.
-// Each one goes out once. Until email can be sent from the studio's own address, the reminders wait on
-// the Today page for Alex to send by hand.
+// Client reminders are prepared for review. Only an approved dashboard request sends one.
 const crypto = require('node:crypto');
 const { logActivity, addDays } = require('./work');
 const { localDay } = require('./analytics');
@@ -13,10 +10,6 @@ const LINKABLE_EMAIL = /^[^\s@,;<>"]+@[^\s@,;<>"]+\.[^\s@,;<>"]+$/;
 const LATE_DAYS = 3;
 const UPCOMING_DAYS = 7;
 const MAX_ATTEMPTS = 3;
-// Sent in the morning where the studio is, never at night.
-const SEND_FROM_HOUR = 9;
-const SEND_UNTIL_HOUR = 20;
-
 const KINDS = {
   questionnaire: { label: 'Questionnaire reminder', offset: -56 },
   questionnaire_again: { label: 'Second questionnaire reminder', offset: -35 },
@@ -124,11 +117,11 @@ function createMailer({ env = process.env, fetch: fetchImpl = fetch } = {}) {
     ready: !reason,
     reason,
     from: reason ? null : from,
-    async send({ to, subject, text, html }) {
+    async send({ to, subject, text, html, idempotencyKey }) {
       if (reason) throw new Error(reason);
       const res = await fetchImpl('https://api.resend.com/emails', {
         method: 'POST',
-        headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
+        headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json', ...(idempotencyKey ? {'Idempotency-Key':idempotencyKey} : {}) },
         body: JSON.stringify({ from, to: [to], reply_to: replyTo, subject, text, html }),
         signal: AbortSignal.timeout(20000)
       });
@@ -151,7 +144,10 @@ function reminderMethods({ use, timeZone }) {
     const done = new Map(db.prepare('SELECT inquiry_id, kind, ref, status, attempts, error FROM reminders').all()
       .map((row) => [`${row.inquiry_id}|${row.kind}|${row.ref}`, row]));
     const out = [];
+    const { contactStopped } = require('./sales');
+    const inquiry = db.prepare('SELECT id, email, message, tags FROM inquiries WHERE id=?');
     const add = (row, kind, ref, on, extra = {}) => {
+      if (contactStopped(db, inquiry.get(row.id))) return;
       const record = done.get(`${row.id}|${kind}|${ref}`);
       if (record && (record.status !== 'failed' || record.attempts >= MAX_ATTEMPTS)) {
         if (record.status === 'failed') out.push({ ...base(row, kind, ref, on, extra), failed: true, error: record.error });
@@ -249,46 +245,4 @@ function reminderMethods({ use, timeZone }) {
   };
 }
 
-// One pass: sends what's due, if sending is possible, it's daytime where the studio is, and Alex
-// hasn't paused reminders. Returns what happened, for the log and the tests.
-async function runReminders({ store, mailer, origin, canPay = false, timeZone = 'America/Los_Angeles', now = new Date() }) {
-  if (!mailer || !mailer.ready) return { sent: 0, reason: mailer ? mailer.reason : 'No mailer' };
-  const hour = Number(new Intl.DateTimeFormat('en-US', { timeZone, hour: 'numeric', hourCycle: 'h23' }).format(now));
-  if (hour < SEND_FROM_HOUR || hour >= SEND_UNTIL_HOUR) return { sent: 0, reason: 'Outside sending hours' };
-  let list = await store.reminders();
-  if (list.paused) return { sent: 0, reason: 'Paused' };
-  const due = list.due.filter((item) => item.can_email);
-  if (!due.length) return { sent: 0 };
-  // Questionnaire and payment emails link to the couple's page, so make sure each couple has one.
-  await store.ensurePortalLinks(due.filter((item) => item.kind !== 'gallery' && !item.portal_token).map((item) => item.inquiry_id));
-  list = await store.reminders();
-  let sent = 0;
-  let failed = 0;
-  for (const item of list.due.filter((entry) => entry.can_email)) {
-    const email = compose(item, { origin, canPay });
-    if (!email) continue;
-    try {
-      await mailer.send({ to: item.email, ...email });
-      await store.recordReminder(item.inquiry_id, item.kind, item.ref, 'sent', { to: item.email, subject: email.subject });
-      sent += 1;
-    } catch (error) {
-      await store.recordReminder(item.inquiry_id, item.kind, item.ref, 'failed', { to: item.email, subject: email.subject, error: String(error.message || error).slice(0, 300) });
-      failed += 1;
-    }
-  }
-  return { sent, failed };
-}
-
-// Checks every 15 minutes. The first check waits a minute so a deploy settles first.
-function startReminders({ store, mailer, origin, canPay, timeZone, log = console }) {
-  const tick = () => runReminders({ store, mailer, origin, canPay, timeZone })
-    .then((result) => { if (result.sent || result.failed) log.log(`Reminders: ${result.sent} sent, ${result.failed || 0} failed`); })
-    .catch((error) => log.error('Reminders failed:', String((error && error.message) || error).slice(0, 300)));
-  const first = setTimeout(tick, 60 * 1000);
-  const timer = setInterval(tick, 15 * 60 * 1000);
-  first.unref();
-  timer.unref();
-  return () => { clearTimeout(first); clearInterval(timer); };
-}
-
-module.exports = { KINDS, REMINDERS_MIGRATION, migrateReminders, reminderMethods, compose, createMailer, runReminders, startReminders, greeting };
+module.exports = { KINDS, REMINDERS_MIGRATION, migrateReminders, reminderMethods, compose, createMailer, greeting };

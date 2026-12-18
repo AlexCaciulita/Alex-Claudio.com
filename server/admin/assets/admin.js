@@ -123,6 +123,7 @@
 
   const views = {
     today: { label: 'Today', render: renderToday },
+    sales: { label: 'Sales inbox', render: (...args) => window.studioSales({ h, api, say, fail, openDetail, openEditor, fmtDay, fmtStamp, fmtMoney, state })(...args) },
     board: { label: 'Board', render: renderBoard },
     inquiries: { label: 'Inquiries', render: renderInquiries },
     analytics: { label: 'Analytics', render: renderAnalytics },
@@ -131,6 +132,25 @@
     setup: { label: 'Setup', render: renderSetup }
   };
   const navLinks = {};
+  const symbols = {
+    today: 'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
+    sales: 'M3 5h18v14H3z M3 6l9 7 9-7',
+    board: 'M3 4h18v16H3z M9 4v16 M15 4v16',
+    inquiries: 'M16 20v-2a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v2 M9.5 10a3.5 3.5 0 1 0 0-7 3.5 3.5 0 1 0 0 7 M16 4a3 3 0 0 1 0 6 M18 14q4 1 3 6',
+    calendar: 'M3 5h18v16H3z M7 3v5 M17 3v5 M3 11h18 M8 16h2',
+    analytics: 'M4 20V10 M12 20V4 M20 20v-7',
+    records: 'M3 4h18v4H3z M5 8v12h14V8 M10 12h4',
+    setup: 'M2 7h4m6 0h10 M2 17h10m6 0h4 M12 7a3 3 0 1 0-6 0 3 3 0 1 0 6 0 M18 17a3 3 0 1 0-6 0 3 3 0 1 0 6 0'
+  };
+  function navIcon(key) {
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('aria-hidden', 'true');
+    const path=document.createElementNS(svg.namespaceURI,'path');
+    path.setAttribute('d', symbols[key]);
+    svg.append(path);
+    return svg;
+  }
   const main = h('main', { class: 'view', id: 'main', tabindex: '-1' });
   const detail = h('dialog', { class: 'sheet', 'aria-labelledby': 'detail-title' });
   const editor = h('dialog', { class: 'sheet editor', 'aria-labelledby': 'editor-title' });
@@ -144,13 +164,21 @@
         h('span', {}, 'Alex Claudio'),
         h('small', {}, 'Studio')),
       h('nav', { class: 'nav', 'aria-label': 'Dashboard' },
-        Object.entries(views).map(([key, view]) => (navLinks[key] = h('a', { href: `#${key}` }, view.label)))),
+        Object.entries(views).map(([key, view]) => (navLinks[key] = h('a', { href: `#${key}` }, navIcon(key), view.label)))),
       h('div', { class: 'top-actions' },
         h('a', { href: '/', target: '_blank', rel: 'noopener' }, 'Website'),
         h('button', { class: 'quiet', type: 'button', onclick: signOut }, 'Sign out'))),
     main, detail, editor, toast);
 
   function route() {
+    if (state.leave && !state.leave()) {
+      history.replaceState(null,'',state.previous || '#sales');
+      return;
+    }
+    state.leave=null;
+    state.previous=location.hash;
+    state.dispose?.();
+    state.dispose=null;
     const wanted = location.hash.replace(/^#/, '');
     const token = ++state.token;
     // A couple's own page: #couple/12.
@@ -175,7 +203,7 @@
       window.scrollTo(0, 0);
       return;
     }
-    const key = views[wanted] ? wanted : 'today';
+    const key = /^sales\/(?:\d+|reply|follow|waiting)$/.test(wanted) ? 'sales' : Object.hasOwn(views,wanted) ? wanted : 'today';
     for (const [name, link] of Object.entries(navLinks)) {
       if (name === key) link.setAttribute('aria-current', 'page');
       else link.removeAttribute('aria-current');
@@ -602,6 +630,7 @@
           facts, money,
           h('div', { class: 'actions' },
             h('a', { class: 'button', href: `#couple/${inq.id}`, onclick: () => detail.close() }, 'Open their page'),
+            ['new','replied'].includes(inq.status) ? h('a',{class:'button primary',href:'#sales/'+inq.id,onclick:()=>detail.close()},'Sales inbox') : null,
             mailable ? h('a', { class: 'button primary', href: `mailto:${inq.email}?subject=${encodeURIComponent('Your wedding \u00b7 Alex Claudio Photography')}` }, 'Reply by email') : null,
             h('button', { type: 'button', onclick: copyGuideLink }, 'Copy guide link'),
             h('button', { type: 'button', onclick: async () => { await settled(); detail.close(); openEditor(inq); } }, 'Edit details'),
@@ -628,11 +657,12 @@
       const control = options.multiline
         ? h('textarea', { id, name, rows: options.rows || 3, maxlength: LIMITS[name], value: shown(name) })
         : h('input', {
-          id, name, type: options.type || 'text', value: shown(name), maxlength: LIMITS[name], min: options.min, max: options.max,
+          id, name, type: options.type || 'text', list:name==='source'?'lead-sources':null, value: shown(name), maxlength: LIMITS[name], min: options.min, max: options.max,
           inputmode: options.inputmode, placeholder: options.placeholder, autocomplete: 'off'
         });
       return h('label', { class: options.span || null, for: id }, label, control);
     };
+    const sources=h('datalist',{id:'lead-sources'},['The Knot','WeddingWire','Zola','Instagram','Facebook','Referral','Google','Wedding show','Email','Website'].map(value=>h('option',{value})));
     const status = h('select', { id: 'e-status', name: 'stage' }, STAGE_OPTIONS.map(([value, label]) => h('option', { value }, label)));
     status.value = values.stage || values.status || 'new';
     const error = h('p', { class: 'error-text', role: 'alert' });
@@ -650,7 +680,7 @@
         field('hours', 'Coverage', { placeholder: 'e.g. eight hours' }),
         field('price', 'Agreed price ($)', { inputmode: 'decimal', placeholder: '4000' }),
         field('paid', 'Received so far ($)', { inputmode: 'decimal', placeholder: '0' }),
-        field('source', 'How they found us'),
+        field('source', 'How they found us'), sources,
         field('care', 'The part of the day they care about most', { span: 'wide', multiline: true, rows: 2 }),
         field('message', 'Message', { span: 'wide', multiline: true, rows: 5 })),
       h('div', { class: 'form-actions' },
@@ -739,7 +769,8 @@
 
   function renderToday(root, live) {
     const now = new Date();
-    const newLink = () => h('button', { class: 'today-link', type: 'button', onclick: () => openGuideEditor() }, '+ New pricing link');
+    const newLink = () => h('button', { class: 'today-link quiet', type: 'button', onclick: () => openGuideEditor() }, '+ New pricing link');
+    const metrics = h('div',{class:'sales-stats today-metrics'});
     const head = h('div', { class: 'today-head' },
       h('p', { class: 'eyebrow' }, now.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })),
       h('h1', {}, 'Today'), newLink());
@@ -749,7 +780,7 @@
     const activity = h('div');
     const reminders = h('div');
     root.append(
-      head,
+      head, metrics,
       h('section', { class: 'today-section', 'aria-labelledby': 'up-title' },
         h('div', { class: 'section-head' }, h('h2', { id: 'up-title' }, 'Coming up'), h('a', { href: '#calendar' }, 'Open the calendar')),
         strip),
@@ -760,7 +791,7 @@
           h('section', { class: 'panel', 'aria-labelledby': 'activity-title' }, h('h2', { id: 'activity-title' }, 'Recent activity'), activity)),
         h('section', { class: 'panel', 'aria-labelledby': 'tasks-title' },
           h('h2', { id: 'tasks-title' }, 'Tasks and deadlines'),
-          h('p', { class: 'muted small' }, 'Booked weddings get a questionnaire, a timeline check and the gallery delivery on their own.'),
+          h('p', { class: 'muted small' }, 'Booking a wedding adds three tasks. All client emails wait for your review.'),
           taskForm(null, () => load()),
           tasks)));
 
@@ -776,9 +807,20 @@
       const next = data.upcoming[0];
       append(clear(head), [
         h('p', { class: 'eyebrow' }, now.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })),
-        h('h1', {}, next ? ['Next up: ', coupleLink(next.id, next.names)] : 'Nothing booked ahead yet'),
-        next ? h('p', { class: 'next-line' }, [countdown(next.days), fmtDay(next.wedding_date, true), next.location].filter(Boolean).join(' \u00b7 ')) : null,
-        newLink()]);
+        h('h1', {}, 'Your studio today'),
+        next ? h('p', { class: 'next-line' }, 'Next wedding · ', coupleLink(next.id, next.names), ' · ', fmtDay(next.wedding_date), next.location ? ' · '+next.location : '') : h('p',{class:'next-line'},'Your next booked date will appear here.'),
+        h('div',{class:'sales-buttons'},h('a',{class:'button primary',href:'#sales'},'Open sales inbox →'),newLink())]);
+      if(data.sales) {
+        const s = data.sales;
+        const n=s.reply+s.follow+s.check;
+        navLinks.sales.querySelector('.sales-count')?.remove();
+        if(n) navLinks.sales.append(h('span',{class:'sales-count'},n));
+        metrics.replaceChildren(...[
+          ['Replies needed',s.reply,'#sales/reply'],['Follow-ups due',s.follow,'#sales/follow'],
+          ['Scheduled drafts',s.waiting,'#sales/waiting'],['Open inquiries',s.total,'#sales'],
+          ['Tasks due',data.tasks.filter(t=>!t.done && t.due_date && t.due_date<=data.today).length,'#today']
+        ].map(([name,n,href])=>h('a',{href,onclick:href==='#today'?(e)=>{e.preventDefault();tasks.scrollIntoView({block:'center'})}:null},h('span',{},name),h('strong',{},n))));
+      }
       drawStrip(data.upcoming);
       drawNeeds(data.needs);
       drawTasks(tasks, data.tasks, load, true);
@@ -811,7 +853,7 @@
       needs.append(h('ul', { class: 'needs' }, items.map((item) => h('li', { class: `need need-${item.kind}` },
         h('div', {}, coupleLink(item.inquiry_id, item.names), h('p', {}, item.text),
           item.draft ? h('p', { class: 'draft-ready' }, 'The assistant left a draft reply. Open the couple to read it.') : null),
-        item.action ? h('button', {
+        item.kind==='sales' ? h('a',{class:'button quiet',href:'#sales/'+item.inquiry_id},'Review →') : item.action ? h('button', {
           type: 'button',
           onclick: async (event) => {
             event.currentTarget.disabled = true;
@@ -825,11 +867,14 @@
     }
 
     state.refresh = load;
+    const timer=setInterval(()=>{
+      if(live() && !document.hidden && !document.querySelector('dialog[open]') && !root.querySelector('input:focus,textarea:focus,select:focus') && !Array.from(root.querySelectorAll('.task-form input')).some(i=>i.value) && !openPreviews.size)load();
+    },60000);
+    state.dispose=()=>clearInterval(timer);
     load();
   }
 
-  // Reminder emails: the questionnaire nudges, payment heads-ups and gallery notes. They go out on their
-  // own once email can be sent from the studio's domain; until then each one waits here to send by hand.
+  // All client reminders wait for approval.
   const openPreviews = new Set();
   const shortDay = (iso) => localDate(iso).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
   const REMINDER_ICON = { questionnaire: 'Q', questionnaire_again: 'Q', payment: '$', gallery: 'G' };
@@ -837,9 +882,11 @@
     let data;
     try { data = await api('/reminders'); } catch (error) { append(clear(wrap), [h('p', { class: 'error-text' }, error.message)]); return; }
     const act = (action, item) => async (event) => {
+      if(action==='send' && !window.confirm('Send this reminder now to '+item.email+'?')) return;
       event.currentTarget.disabled = true;
       try {
-        await api(`/reminders/${action}`, { method: 'POST', body: { inquiry_id: item.inquiry_id, kind: item.kind, ref: item.ref } });
+        await api(`/reminders/${action}`, { method: 'POST', body: { inquiry_id: item.inquiry_id, kind: item.kind, ref: item.ref, approve:action==='send', review:item.review } });
+        openPreviews.delete(item.key);
         say(action === 'skip' ? `Skipped: ${item.label.toLowerCase()} for ${item.names}.` : action === 'send' ? `Emailed ${item.names}.` : `Marked as sent to ${item.names}.`);
       } catch (error) { fail(error); }
       reload();
@@ -847,7 +894,7 @@
     const when = (item, upcoming) => {
       if (item.failed) return `Didn\u2019t go out: ${item.error || 'unknown error'}`;
       const days = daysFromToday(item.day);
-      if (upcoming) return `Goes out ${days === 1 ? 'tomorrow' : shortDay(item.day)}`;
+      if (upcoming) return `Due ${days === 1 ? 'tomorrow' : shortDay(item.day)}`;
       return days === 0 ? 'Due today' : `Due since ${shortDay(item.day)}`;
     };
     const row = (item, upcoming) => {
@@ -859,9 +906,9 @@
         ? `mailto:${item.email}?subject=${encodeURIComponent(item.email_preview.subject)}&body=${encodeURIComponent(item.email_preview.text)}` : null;
       const buttons = [];
       if (!upcoming) {
-        if (data.sending.ready && item.can_email) buttons.push(h('button', { type: 'button', class: 'primary', onclick: act('send', item) }, 'Send now'));
+        if (data.sending.ready && item.can_email) preview.append(h('button', {type:'button',class:'primary',disabled:data.paused,onclick:act('send',item)},'Approve & send'));
         else if (mailto) {
-          buttons.push(h('a', { class: 'button primary', href: mailto }, 'Email it'));
+          if(!data.paused)preview.append(h('a', { class: 'button primary', href: mailto }, 'Approve & open mail'));
           buttons.push(h('button', { type: 'button', onclick: act('sent', item) }, 'Mark sent'));
         }
       }
@@ -885,7 +932,7 @@
     const status = data.paused
       ? 'Paused. Nothing goes out until you turn reminders back on.'
       : data.sending.ready
-        ? `They go out on their own from ${data.sending.from}, mornings from 9.`
+        ? `Review each email before sending from ${data.sending.from}.`
         : `They wait here for you to send. ${data.sending.reason}`;
     const toggle = h('button', {
       type: 'button', class: 'link',
@@ -897,7 +944,7 @@
     const waiting = [...data.failed, ...data.due];
     append(clear(wrap), [
       h('p', { class: 'muted small reminder-status' }, status, ' ', data.sending.ready || data.paused ? toggle : null),
-      waiting.length ? h('ul', { class: 'reminders' }, waiting.map((item) => row(item, false))) : h('p', { class: 'empty-note' }, 'Nothing to send today.'),
+      waiting.length ? h('ul', { class: 'reminders' }, waiting.map((item) => row(item, false))) : h('p', { class: 'empty-note' }, 'No client reminders due today.'),
       data.upcoming.length ? h('p', { class: 'mini-label' }, 'This week') : null,
       data.upcoming.length ? h('ul', { class: 'reminders' }, data.upcoming.map((item) => row(item, true))) : null
     ]);
